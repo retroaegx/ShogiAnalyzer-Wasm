@@ -1,0 +1,66 @@
+from unittest import TestCase
+from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlsplit
+
+from fastapi.testclient import TestClient
+
+from app.auth import GoogleLogin, SESSION_AGE
+from app.main import create_app, FLOW, SESSION
+
+CONFIG = dict(origin="https://app.example", client_id="test.apps.googleusercontent.com",
+              client_secret="not-a-real-secret", cache_days=7, key="a2" * 32)
+
+
+class GoogleLoginTests(TestCase):
+    def setUp(self):
+        self.client = TestClient(create_app(CONFIG), base_url=CONFIG["origin"], follow_redirects=False)
+        self.auth = GoogleLogin(CONFIG)
+
+    def test_protected_resource_and_logout(self):
+        self.assertEqual(self.client.get("/").headers["location"], "/login")
+        self.assertEqual(self.client.get("/api/session").status_code, 401)
+        self.client.cookies.set(SESSION, self.auth.seal("session", {"account": "user-a"}, SESSION_AGE))
+        self.assertEqual(self.client.get("/api/session").json()["account"], "user-a")
+        self.assertEqual(self.client.post("/auth/logout", headers={"origin": "https://other.example"}).status_code, 403)
+        response = self.client.post("/auth/logout", headers={"origin": CONFIG["origin"]})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Max-Age=0", response.headers["set-cookie"])
+        self.assertEqual(self.client.get("/").headers["cross-origin-embedder-policy"], "require-corp")
+
+    def test_tampered_and_expired_sessions(self):
+        valid = self.auth.seal("session", {"account": "a"}, SESSION_AGE)
+        for token in (valid[:-5], self.auth.seal("session", {"account": "a"}, -1)):
+            self.client.cookies.set(SESSION, token)
+            self.assertEqual(self.client.get("/api/session").status_code, 401)
+
+    def test_google_login_discards_identity_fields_and_uses_stable_account(self):
+        def complete(subject, email):
+            self.client.cookies.clear()
+            start = self.client.get("/auth/google")
+            self.assertIn("HttpOnly", start.headers["set-cookie"])
+            params = parse_qs(urlsplit(start.headers["location"]).query)
+            self.assertEqual(params["redirect_uri"], [CONFIG["origin"] + "/auth/callback"])
+            self.assertEqual(params["code_challenge_method"], ["S256"])
+            token_response = Mock()
+            token_response.json.return_value = {"id_token": "ephemeral-jwt", "access_token": "ephemeral-access"}
+            claims = dict(sub=subject, email=email, name="test person", nonce=params["nonce"][0])
+            with patch("app.auth.requests.post", return_value=token_response), \
+                 patch("app.auth.verify_oauth2_token", return_value=claims) as verify:
+                finish = self.client.get("/auth/callback", params={"state": params["state"][0], "code": "test-code"})
+                verify.assert_called_once()
+            self.assertEqual(finish.headers["location"], "/")
+            self.assertEqual(self.client.cookies.get(FLOW), None)
+            cookie = self.auth.unseal("session", self.client.cookies.get(SESSION))
+            self.assertEqual(set(cookie), {"account", "exp"})
+            return cookie["account"]
+
+        first = complete("first-account", "old@example.com")
+        self.assertEqual(complete("first-account", "new@example.com"), first)
+        self.assertNotEqual(complete("other-account", "old@example.com"), first)
+
+    def test_callback_rejects_mismatched_state_without_exchanging_code(self):
+        self.client.get("/auth/google")
+        with patch("app.auth.requests.post") as exchange:
+            result = self.client.get("/auth/callback?state=wrong&code=code")
+            exchange.assert_not_called()
+        self.assertEqual(result.headers["location"], "/login?failed=1")

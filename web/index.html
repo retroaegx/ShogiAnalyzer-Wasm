@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#12231f">
+  <title>ShogiAnalyzer Web</title>
+  <link rel="icon" href="/icons/favicon-32.webp">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/js/app-web.js"></script>
+</head>
+<body>
+  <header class="toolbar">
+    <div class="brand"><img src="/icons/icon-192.webp" alt="" width="34" height="34">ShogiAnalyzer Web</div>
+    <nav aria-label="棋譜と設定">
+      <button id="newGame">新規</button>
+      <button id="openLibrary">棋譜一覧</button>
+      <button id="openImport">読み込み</button>
+      <button id="exportKif">KIF出力</button>
+      <button id="saveGame" class="primary">保存</button>
+      <a href="/license">ライセンス</a>
+      <button id="logout">ログアウト</button>
+    </nav>
+  </header>
+  <main class="workspace" hidden>
+    <section class="board-area" aria-label="将棋盤">
+      <div class="hand" id="handTop"></div>
+      <div class="board-frame"><div id="board" class="board"></div><svg id="arrows" class="arrows" viewBox="0 0 90 90" aria-hidden="true"></svg></div>
+      <div class="hand" id="handBottom"></div>
+      <div class="navigation">
+        <button id="first" aria-label="最初へ">|‹</button><button id="prev" aria-label="1手戻る">‹</button>
+        <input id="seek" aria-label="手数" type="range" value="0" min="0" max="0">
+        <output id="ply"></output>
+        <button id="next" aria-label="1手進む">›</button><button id="last" aria-label="最後へ">›|</button>
+        <button id="flip">反転</button>
+      </div>
+    </section>
+    <aside class="sidebar">
+      <section class="panel analysis">
+        <div class="heading"><h1>解析</h1><button id="toggleAnalysis" role="switch" aria-checked="false" disabled>常時解析 <b>OFF</b></button></div>
+        <div id="engineSetup">
+          <p id="modelHelp">つようら王11microの評価関数をブラウザに保存します。</p>
+          <button id="modelDownload" class="primary">評価関数をダウンロード（約4.9MB）</button>
+          <button id="modelDelete" hidden>評価関数を削除</button>
+        </div>
+        <div class="analysis-actions">
+          <label>候補手 <select id="multipv"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+          <button id="analyzeAll" disabled>全解析</button>
+        </div>
+        <div class="analysis-status" id="engineStatus" role="status"></div>
+        <ol id="candidates" class="candidates"></ol>
+      </section>
+      <section class="panel">
+        <h2>評価値の推移</h2><canvas id="graph" height="126" aria-label="評価値の推移。押すとその局面に移動"></canvas>
+      </section>
+      <section class="panel record">
+        <label class="record-title" for="title">棋譜</label>
+        <input id="title" aria-label="棋譜名" maxlength="200">
+        <div id="branches" class="branches" hidden></div>
+        <ol id="moves" class="moves"></ol>
+        <textarea id="comment" aria-label="この局面へのコメント" placeholder="この局面へのコメント" rows="2"></textarea>
+      </section>
+    </aside>
+  </main>
+  <dialog id="importDialog">
+    <h2>棋譜を読み込む</h2>
+    <input id="importFile" type="file" accept=".kif,.kifu,.txt,.usi,.sfen">
+    <textarea id="importText" rows="7" aria-label="KIF・USI・SFEN" placeholder="KIF・USI・SFENを貼り付け"></textarea>
+    <p id="importError" role="status"></p>
+    <form method="dialog"><button>キャンセル</button><button id="applyImport" type="button" class="primary">読み込む</button></form>
+  </dialog>
+  <dialog id="libraryDialog">
+    <h2>棋譜一覧</h2><p id="cachePolicy"></p><ul id="library"></ul>
+    <form method="dialog"><button>閉じる</button></form>
+  </dialog>
+  <dialog id="promotion">
+    <h2>駒を成りますか？</h2><form method="dialog"><button value="cancel">取り消し</button><button value="no">不成</button><button class="primary" value="yes">成る</button></form>
+  </dialog>
+  <div id="toast" role="status"></div>
+</body>
+</html>
