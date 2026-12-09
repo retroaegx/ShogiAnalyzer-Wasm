@@ -158,9 +158,19 @@
 #dlgShare .share-note { margin: 0; }
 
 body.shared-position { overflow: auto; }
-.shared-position .brand { text-decoration: none; }
 .shared-position .title-label { margin: 0; }
 #sharedReset { margin-left: auto; flex: none; }
+.shared-position .shared-home {
+  flex: none;
+  gap: 5px;
+  border-color: var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.shared-home .ico { width: 16px; height: 16px; }
 .shared-position .board-area { gap: 8px; }
 .shared-position .mv { grid-template-columns: 36px minmax(0, 1fr); }
 .shared-position .mv-go { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; height: 100%; }
@@ -174,6 +184,7 @@ body.shared-position { overflow: auto; }
 @media (max-width: 900px) {
   .shared-position .app { height: auto; min-height: 100dvh; overflow: visible; }
   .shared-position .topbar { padding-right: 8px; }
+  .shared-position .title-field { min-width: 0; }
   .shared-position .navbar { padding-bottom: 6px; }
   .shared-position:not(.kifu-open) .kifu-card { visibility: hidden; }
 }

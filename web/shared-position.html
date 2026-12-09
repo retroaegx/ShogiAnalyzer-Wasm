@@ -5,19 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- SHARE_META -->
   <link rel="icon" href="/icons/favicon-32.webp">
-  <link rel="stylesheet" href="/app.css?v=share-card">
+  <link rel="stylesheet" href="/app.css?v=share-home">
   <script type="module" src="/wasm-ui/shared-position.js?v=share-history"></script>
 </head>
 <body class="shared-position">
   <!-- SHARE_DATA -->
   <div class="app">
     <header class="topbar">
-      <a class="brand" href="/" aria-label="ShogiAnalyzer Wasm">
+      <div class="brand" aria-label="ShogiAnalyzer Wasm">
         <img class="brand-mark" src="/icons/icon-192.webp?v=3" alt="" width="34" height="34">
         <span class="brand-name"><span class="bn-word">Shogi<b>Analyzer</b> <small>Wasm</small></span><span class="bn-rule"></span></span>
-      </a>
+      </div>
       <div class="title-field"><h1 class="title-label" id="sharedTitle">共有局面</h1></div>
       <button id="sharedReset" class="tb-btn" type="button" disabled>共有局面に戻る</button>
+      <a class="tb-btn shared-home" href="/">
+        <svg aria-hidden="true" class="ico"><use href="/icons/ui.svg?v=share-home#i-home"/></svg>トップへ
+      </a>
     </header>
     <main class="main shared-main">
       <section class="board-area" id="boardArea" aria-label="共有局面の将棋盤">
