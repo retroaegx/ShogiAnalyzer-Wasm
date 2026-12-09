@@ -63,6 +63,8 @@ def create_app(config=None, records_path=RECORDS):
             response.headers["Content-Security-Policy"] = ENGINE_CSP
         if path.startswith(("/auth/", "/api/")) or path in ("/", "/index.html", "/login"):
             response.headers["Cache-Control"] = "no-store"
+        elif path.startswith(("/js/", "/wasm-ui/", "/css/")) or path in ("/app.css", "/style.css", "/manifest.webmanifest"):
+            response.headers["Cache-Control"] = "no-cache"
         if path not in ("/login", "/healthz") and not path.startswith("/auth/"):
             response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
             response.headers["Cross-Origin-Embedder-Policy"] = "require-corp"
@@ -150,6 +152,7 @@ def create_app(config=None, records_path=RECORDS):
 
     for directory in ("js", "icons", "board-theme", "css", "img"):
         app.mount("/" + directory, StaticFiles(directory=WEB / directory), name=directory)
+    app.mount("/wasm-ui", StaticFiles(directory=WEB / "js"), name="wasm_ui")
 
     @app.get("/style.css")
     def style():
