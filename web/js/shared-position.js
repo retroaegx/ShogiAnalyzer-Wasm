@@ -1,9 +1,11 @@
 import { createBoard } from "./board.js?v=share-replay";
-import { appendMove, newGame } from "./game.js";
+import { appendMove, exportGame, newGame } from "./game.js";
+import { createDialogs } from "./dialogs.js";
+import { displaySettings } from "./display-settings.js?v=account-preferences";
+import { copyKifu } from "./kifu-copy.js";
 import { renderPositionNavigation, wireKifuDrawer, wirePositionNavigation } from "./position-navigation.js";
 import { kifMove, moveTarget } from "./shogi.js";
 import { parseSfen } from "./vendor/sfen.js";
-import { UI_THEMES } from "./theme_catalog.js";
 
 const $ = id => document.getElementById(id);
 
@@ -27,10 +29,18 @@ function loadReplay(shared) {
 
 async function start() {
   const shared = JSON.parse($("sharedData").textContent);
-  const display = shared.theme;
-  const theme = UI_THEMES.find(item => item.id === display.uiTheme) || UI_THEMES.find(item => item.id === "emerald");
-  document.documentElement.dataset.theme = theme.id;
   const { game, recorded, ply: sharedPly, hasReplay } = loadReplay(shared);
+  const kifu = hasReplay ? exportGame(game) : "";
+  const copy = $("kifuCopyBtn");
+  copy.hidden = !hasReplay;
+  let toastTimer;
+  copy.onclick = () => copyKifu(kifu, game.start, message => {
+    const toast = $("toast");
+    toast.textContent = message;
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 4300);
+  });
   if (!hasReplay) {
     document.body.setAttribute("data-replay-missing", "");
     $("sharedReplayNotice").hidden = false;
@@ -41,6 +51,7 @@ async function start() {
   let line = recorded;
   let ply = sharedPly;
   let selectedRow;
+  let options = {};
   game.current = line[ply];
   const node = () => game.nodes[game.current];
   const position = () => parseSfen(node().sfen);
@@ -60,12 +71,6 @@ async function start() {
     dialog.showModal();
     return new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue), { once: true }));
   }, { shared: true });
-  const config = await fetch("/board-theme/config.json").then(response => {
-    if (!response.ok) throw new Error();
-    return response.json();
-  });
-  const boardTheme = config.background_sets.find(item => item.name === display.boardTheme) || config.background_sets[0];
-  const pieceTheme = config.piece_sets.find(item => item.name === display.pieceTheme) || config.piece_sets[0];
   let flipped = false;
   function flip() {
     flipped = !flipped;
@@ -74,7 +79,6 @@ async function start() {
     $("flipBtn").setAttribute("aria-pressed", String(flipped));
   }
   if (shared.flipped) flip();
-  await board.theme(boardTheme, pieceTheme, { coords: display.coords, showLast: true, showLegal: true });
 
   const rootLabel = hasReplay ? "開始局面" : "共有局面";
   const moves = document.createDocumentFragment();
@@ -105,6 +109,8 @@ async function start() {
     const atShared = game.current === recorded[sharedPly];
     const currentPlayer = position().currentPlayer;
     board.update(atShared ? shared.lastMove : node().move);
+    const next = line[ply + 1];
+    board.setOverlay(options.showNext && next ? [[game.nodes[next].move, "next", 1, options.showLabels ? "指し手" : ""]] : []);
     renderPositionNavigation(ply, line.length - 1, currentPlayer);
     document.querySelector(".ply-display").hidden = !hasReplay && line.length === 1;
     const onRecord = game.current === recorded[ply];
@@ -143,11 +149,22 @@ async function start() {
     seek(index);
   }
 
+  const dialogs = createDialogs({ dialogHost: $("dialogHost") });
+  await displaySettings(board, { showNext: false, ...shared.theme }, current => { options = current; render(); }, () => {});
+  $("settingsBtn").disabled = false;
+  $("settingsBtn").onclick = () => dialogs.showDialog($("dlgSettings"));
   wirePositionNavigation({ start: () => seekRecorded(0), previous: () => seek(ply - 1), next: () => seek(ply + 1),
     end: () => seek(line.length - 1), seek, flip });
   $("sharedReset").onclick = () => seekRecorded(sharedPly);
   document.addEventListener("keydown", event => {
     if ($("sharedPromotion").open || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (dialogs.isDialogOpen()) {
+      if (event.key === "Escape") {
+        dialogs.closeDialog(null);
+        $("settingsBtn").focus();
+      }
+      return;
+    }
     if (event.key === "Escape") setDrawer(false);
     if (event.target.matches("input,button,select,textarea")) return;
     const controls = { Home: "btnStart", End: "btnEnd", ArrowLeft: "btnPrev", ArrowRight: "btnNext", f: "flipBtn" };
@@ -155,6 +172,5 @@ async function start() {
     event.preventDefault();
     $(controls[event.key]).click();
   });
-  render();
 }
 start().catch(() => { $("sharedStatus").textContent = "共有局面を読み込めませんでした。"; });

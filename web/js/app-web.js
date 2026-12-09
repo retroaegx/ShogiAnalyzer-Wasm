@@ -7,6 +7,7 @@ import { DEFAULT_START_SFEN, parseSfen } from "./vendor/sfen.js";
 import { recordApi, RecordConflict } from "./record-api.js?v=account-preferences";
 import { openWorkspace } from "./workspace.js?v=account-preferences";
 import { displaySettings } from "./display-settings.js?v=account-preferences";
+import { copyKifu } from "./kifu-copy.js";
 import { createDialogs } from "./dialogs.js";
 import { wireShareDialog } from "./share_dialog.js?v=share-card";
 import { HANDICAPS } from "./handicaps.js";
@@ -876,12 +877,7 @@ function wire() {
   $("saveBtn").onclick = saveRecord;
   $("openBtn").onclick = () => library().catch(error => toast(error.message));
   $("loadOpenItem").onclick = () => { openLoadMenu(false); $("openBtn").click(); };
-  $("kifuCopyBtn").onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(exportGame(game));
-      toast(game.start === DEFAULT_START_SFEN ? "KIFをコピーしました。" : "USIをコピーしました。");
-    } catch { toast("棋譜をコピーできませんでした。"); }
-  };
+  $("kifuCopyBtn").onclick = () => copyKifu(exportGame(game), game.start, toast);
   $("applyImport").onclick = async () => {
     try {
       if (!sessionActive()) return;

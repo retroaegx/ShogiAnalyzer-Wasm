@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#05150f">
   <!-- SHARE_META -->
   <link rel="icon" href="/icons/favicon-32.webp">
-  <link rel="stylesheet" href="/app.css?v=share-home">
-  <script type="module" src="/wasm-ui/shared-position.js?v=share-history"></script>
+  <link rel="stylesheet" href="/app.css?v=shared-settings">
+  <script type="module" src="/wasm-ui/shared-position.js?v=shared-settings"></script>
 </head>
 <body class="shared-position">
   <!-- SHARE_DATA -->
@@ -18,9 +19,9 @@
       </div>
       <div class="title-field"><h1 class="title-label" id="sharedTitle">共有局面</h1></div>
       <button id="sharedReset" class="tb-btn" type="button" disabled>共有局面に戻る</button>
-      <a class="tb-btn shared-home" href="/">
-        <svg aria-hidden="true" class="ico"><use href="/icons/ui.svg?v=share-home#i-home"/></svg>トップへ
-      </a>
+      <button id="settingsBtn" class="tb-btn shared-settings" type="button" aria-haspopup="dialog" disabled>
+        <svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-settings"/></svg>表示設定
+      </button>
     </header>
     <main class="main shared-main">
       <section class="board-area" id="boardArea" aria-label="共有局面の将棋盤">
@@ -36,6 +37,7 @@
         <section class="card kifu-card" id="kifuCard" aria-label="棋譜">
           <header class="card-head">
             <h2>棋譜</h2>
+            <!-- KIFU_COPY -->
             <span class="card-sub" id="kifuSub"></span>
             <button id="kifuDrawerClose" class="icon-btn drawer-close" type="button" aria-label="棋譜を閉じる"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-close"/></svg></button>
           </header>
@@ -43,8 +45,18 @@
         </section>
       </aside>
     </main>
+    <footer class="shared-footer">
+      <a class="tb-btn shared-home" href="/">
+        <svg aria-hidden="true" class="ico"><use href="/icons/ui.svg?v=share-home#i-home"/></svg>サービストップへ
+      </a>
+    </footer>
   </div>
   <button id="kifuBackdrop" class="drawer-backdrop" type="button" aria-label="棋譜を閉じる" hidden></button>
+  <div id="dialogHost" class="dialog-host" hidden>
+    <div class="dialog-backdrop" data-close></div>
+    <!-- DISPLAY_SETTINGS -->
+  </div>
+  <div id="toast" class="toast-host" role="status" hidden></div>
   <dialog class="wasm-dialog" id="sharedPromotion" aria-labelledby="sharedPromotionTitle">
     <h2 id="sharedPromotionTitle">駒を成りますか？</h2>
     <form method="dialog"><button value="cancel">取り消し</button><button value="no">不成</button><button class="primary" value="yes">成る</button></form>

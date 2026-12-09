@@ -158,9 +158,10 @@
 #dlgShare .share-note { margin: 0; }
 
 body.shared-position { overflow: auto; }
+.shared-position .app { grid-template-rows: var(--topbar-h) minmax(0, 1fr) auto; }
 .shared-position .title-label { margin: 0; }
 #sharedReset { margin-left: auto; flex: none; }
-.shared-position .shared-home {
+.shared-position :is(.shared-home, .shared-settings) {
   flex: none;
   gap: 5px;
   border-color: var(--line);
@@ -170,7 +171,9 @@ body.shared-position { overflow: auto; }
   text-decoration: none;
   white-space: nowrap;
 }
-.shared-home .ico { width: 16px; height: 16px; }
+.shared-position :is(.shared-home, .shared-settings) .ico { width: 16px; height: 16px; }
+.shared-footer { display: flex; justify-content: center; padding: 6px 12px calc(10px + env(safe-area-inset-bottom)); }
+.shared-position [data-account-only] { display: none; }
 .shared-position .board-area { gap: 8px; }
 .shared-position .mv { grid-template-columns: 36px minmax(0, 1fr); }
 .shared-position .mv-go { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; height: 100%; }

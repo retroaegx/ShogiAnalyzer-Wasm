@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/app.css?v=share-card">
-  <script type="module" src="/wasm-ui/app-web.js?v=share-card"></script>
+  <script type="module" src="/wasm-ui/app-web.js?v=shared-settings"></script>
 </head>
 <body>
   <div id="app" class="app" hidden>
@@ -178,7 +178,9 @@
         <section class="card kifu-card" id="kifuCard" aria-label="棋譜">
           <header class="card-head">
             <h2>棋譜</h2>
+            <!-- KIFU_COPY_START -->
             <button id="kifuCopyBtn" class="kifu-copy" type="button" title="棋譜を KIF 形式でクリップボードにコピー" aria-label="棋譜を KIF 形式でコピー"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-copy"/></svg><span>KIFコピー</span></button>
+            <!-- KIFU_COPY_END -->
             <span class="card-sub" id="kifuSub"></span>
             <button id="kifuDrawerClose" class="icon-btn drawer-close" type="button" aria-label="棋譜を閉じる"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-close"/></svg></button>
           </header>
@@ -279,6 +281,7 @@
       </footer>
     </div>
 
+    <!-- DISPLAY_SETTINGS_START -->
     <div class="dialog wide" id="dlgSettings" role="dialog" aria-modal="true" aria-labelledby="dlgSettingsTitle" hidden>
       <header class="dialog-head"><h3 id="dlgSettingsTitle">表示設定</h3><button class="icon-btn" type="button" data-close aria-label="閉じる"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-close"/></svg></button></header>
       <div class="dialog-body">
@@ -297,12 +300,13 @@
         </div>
         <label class="check"><input type="checkbox" id="optLegal" checked> 移動可能マスを表示</label>
         <label class="check"><input type="checkbox" id="optLastMove" checked> 最後に指した手を強調 <span class="legend red"></span></label>
-        <label class="check"><input type="checkbox" id="optBestMove" checked> コンピュータの手（最善手 / 候補手）を表示 <span class="legend green"></span></label>
+        <label class="check" data-account-only><input type="checkbox" id="optBestMove" checked> コンピュータの手（最善手 / 候補手）を表示 <span class="legend green"></span></label>
         <label class="check"><input type="checkbox" id="optNextMove" checked> 棋譜の次の手 / 分岐を表示 <span class="legend orange"></span></label>
         <label class="check"><input type="checkbox" id="optArrowLabels" checked> 矢印の横に「候補手」「指し手」などの文字を表示（OFF のときは候補手の評価値だけ）</label>
-        <button type="button" id="logout" class="btn wasm-logout">ログアウト</button>
+        <button type="button" id="logout" class="btn wasm-logout" data-account-only>ログアウト</button>
       </div>
     </div>
+    <!-- DISPLAY_SETTINGS_END -->
     <div class="dialog small sheet" id="dlgMenu" role="dialog" aria-modal="true" aria-label="メニュー" hidden>
       <div class="sheet-grip" data-close></div>
       <div class="menu-grid">

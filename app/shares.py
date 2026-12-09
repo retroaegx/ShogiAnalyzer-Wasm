@@ -138,7 +138,7 @@ def share_page(records, origin, sid):
     app = (WEB / "index.html").read_text(encoding="utf-8")
     viewer = (WEB / "shared-position.html").read_text(encoding="utf-8")
     # The signed-in app owns the markup of the board and move controls.
-    for name in ("BOARD_STAGE", "PLY_NAV"):
+    for name in ("BOARD_STAGE", "PLY_NAV", "KIFU_COPY", "DISPLAY_SETTINGS"):
         component = app.split(f"<!-- {name}_START -->", 1)[1].split(f"<!-- {name}_END -->", 1)[0]
         viewer = viewer.replace(f"<!-- {name} -->", component)
     viewer = viewer.replace("<!-- SHARE_META -->", meta).replace(
