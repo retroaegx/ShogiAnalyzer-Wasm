@@ -30,8 +30,15 @@ def main():
     secret = getpass.getpass("Google OAuth クライアント シークレット: ").strip()
     if not secret:
         raise ValueError("クライアント シークレットが必要です。")
+    model_token = previous.get("model_github_token")
+    if not os.environ.get("SHOGI_MODEL_GITHUB_TOKEN"):
+        model_token = getpass.getpass(
+            "評価関数ダウンロード用のGitHub読み取りトークン（空欄で既存の設定を維持）: "
+        ).strip() or model_token
     config = dict(origin=public, client_id=client, client_secret=secret,
                   key=previous.get("key") or secrets.token_hex(32))
+    if model_token:
+        config["model_github_token"] = model_token
     CONFIG.parent.mkdir(mode=0o700, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=CONFIG.parent, delete=False, mode="w", encoding="utf-8") as output:
         json.dump(config, output, indent=2)

@@ -1,13 +1,16 @@
 export const MODEL = "tsuyouraou11micro-20261001";
-const MIRROR = "https://raw.githubusercontent.com/retroaegx/ShogiAnalyzer-Web-Models/8dc288af207582779e66b776f19154218bc78424/";
 const FILES = {
   "nn.bin": [3864610, "7f9545dbf73b87acf312146daabf59c4f17d0845c87d587fa19caed51707dddb"],
   "progress.bin": [1003104, "a2d18f0564639c945b5d6469e9b437cd64a526ad4fbcef02ab1d8f547d08e5f1"],
 };
 
 export async function downloadModel() {
+  const downloads = await fetch("/api/model/downloads", { cache: "no-store", signal: AbortSignal.timeout(25000) });
+  if (downloads.status === 503) throw new Error("評価関数の配信設定を管理者に確認してください。");
+  if (!downloads.ok) throw new Error("評価関数のダウンロード先を取得できませんでした。");
+  const urls = await downloads.json();
   const entries = await Promise.all(Object.entries(FILES).map(async ([name, [size, expected]]) => {
-    const response = await fetch(MIRROR + name, { credentials: "omit", referrerPolicy: "no-referrer",
+    const response = await fetch(urls[name], { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer",
       signal: AbortSignal.timeout(60000) });
     if (!response.ok) throw new Error(`GitHubから ${name} を取得できませんでした。`);
     const file = await response.arrayBuffer();

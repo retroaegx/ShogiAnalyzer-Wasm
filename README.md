@@ -17,7 +17,8 @@ Googleでログインし、PC・スマホのブラウザ内で棋譜を検討す
 
 1. [Google Cloud Console](https://console.cloud.google.com/apis/credentials) で OAuth クライアントの種類を **ウェブ アプリケーション** にして作成します。必要に応じて同意画面とテストユーザーを設定してください。
 2. 「承認済みのリダイレクト URI」に **`公開URL/auth/callback`** を登録します。ローカル確認なら `http://localhost:31478/auth/callback`。ブラウザで開くURLも同じホスト名とポートにします。
-3. 仮想環境を作り、依存パッケージを入れてセットアップします。公開URL、Google OAuthの**クライアントIDとクライアントシークレット**を入力します。GoogleのIDトークンは利用者のログイン時に発行されます。
+3. GitHubで、`retroaegx/ShogiAnalyzer-Wasm` だけにアクセスできる fine-grained personal access token を作成します。評価関数の取得に必要なリポジトリ権限は [Contents の Read-only](https://docs.github.com/en/rest/repos/contents#get-repository-content) です。
+4. 仮想環境を作り、依存パッケージを入れてセットアップします。公開URL、Google OAuthの**クライアントIDとクライアントシークレット**、評価関数ダウンロード用の **GitHub読み取りトークン**を入力します。GitHubトークンはサーバーの環境変数 `SHOGI_MODEL_GITHUB_TOKEN` でも指定できます。GoogleのIDトークンは利用者のログイン時に発行されます。
 
 ### Windows（PowerShell）
 
@@ -37,14 +38,14 @@ python3 -m venv .venv
 .venv/bin/python serve.py
 ```
 
-初回の `setup.py` がやねうら王の固定リビジョンを公式GitHubから取得し、つようら王11micro対応のWasmをビルドします。ビルド済みエンジンや評価関数はこのリポジトリに含まれません。セットアップを中断した場合は再実行できます。エンジンだけを入れ直す場合は、Linux・macOSまたはWSLで `bash scripts/install-engine.sh` を実行します。初回のSDK取得は数百MBになる場合があります。これは運営者側のビルド用で、利用者のブラウザに配信するエンジンは約1.1MBです。
+初回の `setup.py` がやねうら王の固定リビジョンを公式GitHubから取得し、つようら王11micro対応のWasmをビルドします。評価関数は同じリポジトリの [model-downloadsブランチ](https://github.com/retroaegx/ShogiAnalyzer-Wasm/tree/model-downloads) で管理します。セットアップを中断した場合は再実行できます。エンジンだけを入れ直す場合は、Linux・macOSまたはWSLで `bash scripts/install-engine.sh` を実行します。初回のSDK取得は数百MBになる場合があります。これは運営者側のビルド用で、利用者のブラウザに配信するエンジンは約1.1MBです。
 
-公開環境ではHTTPSのリバースプロキシを `serve.py` に接続します。解析画面で返す `Cross-Origin-Opener-Policy` と `Cross-Origin-Embedder-Policy` は、スレッドを持つWasmを使うため保持してください。実行アカウントだけが `instance/` を読み取れるようにします。`instance/config.json` にはOAuthシークレットと署名鍵があり、`instance/records.sqlite3` には棋譜・解析結果が入ります。バックアップ時は、サーバーを停止して両方を保存するか、SQLiteのバックアップ機能でDBを取得してください。署名鍵を変更すると既存の棋譜を照合できなくなります。OAuthコールバックの認可コードを残さないよう、前段のプロキシやAPMでも認証URLのクエリ・Cookie・レスポンスの記録を無効にしてください。
+公開環境ではHTTPSのリバースプロキシを `serve.py` に接続します。解析画面で返す `Cross-Origin-Opener-Policy` と `Cross-Origin-Embedder-Policy` は、スレッドを持つWasmを使うため保持してください。実行アカウントだけが `instance/` を読み取れるようにします。`instance/config.json` にはOAuthシークレット、署名鍵、セットアップで入力したGitHubトークンがあり、`instance/records.sqlite3` には棋譜・解析結果が入ります。バックアップ時は、サーバーを停止して両方を保存するか、SQLiteのバックアップ機能でDBを取得してください。署名鍵を変更すると既存の棋譜を照合できなくなります。前段のプロキシやAPMでも認証URLのクエリ・Cookie・レスポンスと、`/api/model/downloads` のレスポンスの記録を無効にしてください。
 
 ## 利用者の初回起動
 
 1. 公開URLを開き、「Googleでログイン」を押します。アプリ独自のログインパスワードはありません。
-2. 「評価関数をダウンロード（約4.9MB）」を押します。ブラウザは固定コミットのGitHub Rawから `nn.bin` と `progress.bin` を直接取得し、SHA-256を照合してIndexedDBに保存します。
+2. 「評価関数をダウンロード（約4.9MB）」を押します。ブラウザはGitHubが発行した一時URLを使い、固定コミットの `nn.bin` と `progress.bin` を直接取得します。SHA-256を照合してIndexedDBに保存します。
 3. 棋譜を開き、常時解析や全解析を実行します。棋譜の変更と解析結果はサーバーへ自動保存します。「保存」で手動保存もできます。評価関数は同一ブラウザ・同一アドレスで再利用できます。
 
 ## プライバシーと保存期間
@@ -60,7 +61,7 @@ python3 -m venv .venv
 | --- | --- |
 | アプリ本体・盤面コード | [MIT License](LICENSE)、Copyright (c) 2026 retroaegx。元の [ShogiAnalyzer](https://github.com/retroaegx/ShogiAnalyzer) の素材・コードを使用 |
 | やねうら王とWorkerアダプター | GPLv3。エンジンは独立したWorkerで実行し、棋譜UIとの通信は標準USIのテキスト行。管理用のビルド手順は [ENGINE-BUILD.md](licenses/ENGINE-BUILD.md) |
-| つようら王11micro | [MIT License](licenses/TSUYOURAOU-MIT.txt)、やねうら王プロジェクト。[作者の配布元](https://yaneurao.fanbox.cc/posts/12761272) と [バイナリミラー](https://github.com/retroaegx/ShogiAnalyzer-Web-Models) |
+| つようら王11micro | [MIT License](licenses/TSUYOURAOU-MIT.txt)、やねうら王プロジェクト。[作者の配布元](https://yaneurao.fanbox.cc/posts/12761272) |
 
 公開環境の `/license` にはライセンス全文とクレジット、**配信中のWasmに対応するソース・アダプター・ビルド手順のアーカイブ**を置きます。ボード・駒・アイコンは既存のShogiAnalyzerの自作・AI生成素材です。GoogleログインはGoogleのサービスを利用します。
 
