@@ -1,0 +1,453 @@
+{
+  "background_sets": [
+    {
+      "name": "kaya_sansui",
+      "displayName": "theme.bg.sansui",
+      "background": "/board-theme/images/boards/kaya_sansui.webp",
+      "coordinates": {
+        "color": "#000000",
+        "position": "outside"
+      },
+      "grid": {
+        "show": false
+      },
+      "board_region": {
+        "start": {
+          "x": 31,
+          "y": 29
+        },
+        "end": {
+          "x": 1223,
+          "y": 1223
+        }
+      },
+      "sample": {
+        "image": "/board-theme/images/boards/kaya_sansui.webp"
+      },
+      "grid_lines": {
+        "x": [
+          31,
+          165,
+          304,
+          434,
+          564,
+          694,
+          825,
+          958,
+          1091,
+          1223
+        ],
+        "y": [
+          29,
+          159,
+          291,
+          424,
+          557,
+          691,
+          824,
+          955,
+          1090,
+          1223
+        ]
+      }
+    },
+    {
+      "name": "kaya",
+      "displayName": "theme.bg.wood",
+      "background": "/board-theme/images/boards/kaya.webp",
+      "coordinates": {
+        "color": "#000000",
+        "position": "outside"
+      },
+      "grid": {
+        "show": false
+      },
+      "board_region": {
+        "start": {
+          "x": 32,
+          "y": 28
+        },
+        "end": {
+          "x": 1222,
+          "y": 1223
+        }
+      },
+      "sample": {
+        "image": "/board-theme/images/boards/kaya.webp"
+      },
+      "grid_lines": {
+        "x": [
+          32,
+          165,
+          303,
+          432,
+          565,
+          692,
+          826,
+          959,
+          1092,
+          1222
+        ],
+        "y": [
+          28,
+          157,
+          289,
+          423,
+          556,
+          692,
+          824,
+          957,
+          1091,
+          1223
+        ]
+      }
+    },
+    {
+      "name": "fujitsuki",
+      "displayName": "theme.bg.fujitsuki",
+      "background": "/board-theme/images/boards/fujitsuki.webp",
+      "coordinates": {
+        "color": "#000000",
+        "position": "outside"
+      },
+      "grid": {
+        "show": false
+      },
+      "board_region": {
+        "start": {
+          "x": 44,
+          "y": 44
+        },
+        "end": {
+          "x": 1210,
+          "y": 1210
+        }
+      },
+      "sample": {
+        "image": "/board-theme/images/boards/fujitsuki.webp"
+      },
+      "grid_lines": {
+        "x": [
+          44,
+          174,
+          304,
+          432,
+          562,
+          690,
+          820,
+          948,
+          1078,
+          1210
+        ],
+        "y": [
+          44,
+          174,
+          303,
+          433,
+          562,
+          692,
+          821,
+          951,
+          1080,
+          1210
+        ]
+      }
+    },
+    {
+      "name": "neon_night",
+      "displayName": "theme.bg.neon_night",
+      "background": "/board-theme/images/boards/board_neon_night.webp",
+      "board_region": {
+        "start": {
+          "x": 48,
+          "y": 48
+        },
+        "end": {
+          "x": 1485,
+          "y": 1485
+        }
+      },
+      "grid": {
+        "show": false
+      },
+      "coordinates": {
+        "color": "#ffffff",
+        "position": "outside",
+        "outside": {
+          "background_vertical": "/board-theme/images/boards/board_neon_night.webp",
+          "background_horizontal": "/board-theme/images/boards/board_neon_night.webp",
+          "background_corner_left": "/board-theme/images/boards/board_neon_night_cell_inner_piece.webp",
+          "left": true
+        }
+      },
+      "sample": {
+        "image": "/board-theme/images/boards/board_neon_night.webp"
+      },
+      "grid_lines": {
+        "x": [
+          48,
+          208,
+          368,
+          529,
+          687,
+          847,
+          1007,
+          1168,
+          1328,
+          1486
+        ],
+        "y": [
+          48,
+          208,
+          368,
+          528,
+          688,
+          848,
+          1008,
+          1167,
+          1327,
+          1486
+        ]
+      }
+    },
+    {
+      "name": "white_gold",
+      "displayName": "theme.bg.white_gold",
+      "background": "/board-theme/images/boards/board_white_gold.webp",
+      "board_region": {
+        "start": {
+          "x": 30,
+          "y": 32
+        },
+        "end": {
+          "x": 987,
+          "y": 1000
+        }
+      },
+      "grid": {
+        "show": false
+      },
+      "coordinates": {
+        "color": "#111111",
+        "position": "outside",
+        "outside": {
+          "background_vertical": "/board-theme/images/boards/board_white_gold.webp",
+          "background_horizontal": "/board-theme/images/boards/board_white_gold.webp",
+          "background_corner_left": "/board-theme/images/boards/board_white_gold_cell_inner_piece.webp",
+          "left": true
+        }
+      },
+      "sample": {
+        "image": "/board-theme/images/boards/board_white_gold.webp"
+      },
+      "grid_lines": {
+        "x": [
+          31,
+          138,
+          243,
+          347,
+          453,
+          560,
+          668,
+          775,
+          880,
+          989
+        ],
+        "y": [
+          28,
+          138,
+          243,
+          352,
+          458,
+          566,
+          675,
+          783,
+          892,
+          995
+        ]
+      }
+    }
+  ],
+  "piece_sets": [
+    {
+      "name": "mokume",
+      "displayName": "theme.piece.mokume",
+      "pieces": {
+        "king": "/board-theme/images/pieces/mokume/king.webp",
+        "rook": "/board-theme/images/pieces/mokume/rook.webp",
+        "bishop": "/board-theme/images/pieces/mokume/bishop.webp",
+        "gold": "/board-theme/images/pieces/mokume/gold.webp",
+        "silver": "/board-theme/images/pieces/mokume/silver.webp",
+        "knight": "/board-theme/images/pieces/mokume/knight.webp",
+        "lance": "/board-theme/images/pieces/mokume/lance.webp",
+        "pawn": "/board-theme/images/pieces/mokume/pawn.webp",
+        "dragon": "/board-theme/images/pieces/mokume/dragon.webp",
+        "horse": "/board-theme/images/pieces/mokume/horse.webp",
+        "promoted_silver": "/board-theme/images/pieces/mokume/promoted_silver.webp",
+        "promoted_knight": "/board-theme/images/pieces/mokume/promoted_knight.webp",
+        "promoted_lance": "/board-theme/images/pieces/mokume/promoted_lance.webp",
+        "promoted_pawn": "/board-theme/images/pieces/mokume/promoted_pawn.webp"
+      },
+      "sample": {
+        "pieces": [
+          "king",
+          "rook",
+          "bishop",
+          "gold",
+          "silver",
+          "knight",
+          "lance",
+          "pawn"
+        ]
+      }
+    },
+    {
+      "name": "tsuge",
+      "displayName": "theme.piece.tsuge",
+      "pieces": {
+        "sente": {
+          "king": "/board-theme/images/pieces/tsuge/king_sente.webp",
+          "rook": "/board-theme/images/pieces/tsuge/rook.webp",
+          "bishop": "/board-theme/images/pieces/tsuge/bishop.webp",
+          "gold": "/board-theme/images/pieces/tsuge/gold.webp",
+          "silver": "/board-theme/images/pieces/tsuge/silver.webp",
+          "knight": "/board-theme/images/pieces/tsuge/knight.webp",
+          "lance": "/board-theme/images/pieces/tsuge/lance.webp",
+          "pawn": "/board-theme/images/pieces/tsuge/pawn.webp",
+          "dragon": "/board-theme/images/pieces/tsuge/dragon.webp",
+          "horse": "/board-theme/images/pieces/tsuge/horse.webp",
+          "promoted_silver": "/board-theme/images/pieces/tsuge/promoted_silver.webp",
+          "promoted_knight": "/board-theme/images/pieces/tsuge/promoted_knight.webp",
+          "promoted_lance": "/board-theme/images/pieces/tsuge/promoted_lance.webp",
+          "promoted_pawn": "/board-theme/images/pieces/tsuge/promoted_pawn.webp"
+        },
+        "gote": {
+          "king": "/board-theme/images/pieces/tsuge/king_gote.webp"
+        }
+      },
+      "sample": {
+        "pieces": [
+          "king",
+          "rook",
+          "bishop",
+          "gold",
+          "silver",
+          "knight",
+          "lance",
+          "pawn"
+        ]
+      }
+    },
+    {
+      "name": "urushi",
+      "displayName": "theme.piece.urushi",
+      "pieces": {
+        "sente": {
+          "king": "/board-theme/images/pieces/urushi/king_sente.webp",
+          "rook": "/board-theme/images/pieces/urushi/rook.webp",
+          "bishop": "/board-theme/images/pieces/urushi/bishop.webp",
+          "gold": "/board-theme/images/pieces/urushi/gold.webp",
+          "silver": "/board-theme/images/pieces/urushi/silver.webp",
+          "knight": "/board-theme/images/pieces/urushi/knight.webp",
+          "lance": "/board-theme/images/pieces/urushi/lance.webp",
+          "pawn": "/board-theme/images/pieces/urushi/pawn.webp",
+          "dragon": "/board-theme/images/pieces/urushi/dragon.webp",
+          "horse": "/board-theme/images/pieces/urushi/horse.webp",
+          "promoted_silver": "/board-theme/images/pieces/urushi/promoted_silver.webp",
+          "promoted_knight": "/board-theme/images/pieces/urushi/promoted_knight.webp",
+          "promoted_lance": "/board-theme/images/pieces/urushi/promoted_lance.webp",
+          "promoted_pawn": "/board-theme/images/pieces/urushi/promoted_pawn.webp"
+        },
+        "gote": {
+          "king": "/board-theme/images/pieces/urushi/king_gote.webp"
+        }
+      },
+      "sample": {
+        "pieces": [
+          "king",
+          "rook",
+          "bishop",
+          "gold",
+          "silver",
+          "knight",
+          "lance",
+          "pawn"
+        ]
+      }
+    },
+    {
+      "name": "hugetext",
+      "displayName": "theme.piece.black",
+      "pieces": {
+        "sente": {
+          "king": "/board-theme/images/pieces/black/king_sente.webp",
+          "rook": "/board-theme/images/pieces/black/rook.webp",
+          "bishop": "/board-theme/images/pieces/black/bishop.webp",
+          "gold": "/board-theme/images/pieces/black/gold.webp",
+          "silver": "/board-theme/images/pieces/black/silver.webp",
+          "knight": "/board-theme/images/pieces/black/knight.webp",
+          "lance": "/board-theme/images/pieces/black/lance.webp",
+          "pawn": "/board-theme/images/pieces/black/pawn.webp",
+          "dragon": "/board-theme/images/pieces/black/dragon.webp",
+          "horse": "/board-theme/images/pieces/black/horse.webp",
+          "promoted_silver": "/board-theme/images/pieces/black/promoted_silver.webp",
+          "promoted_knight": "/board-theme/images/pieces/black/promoted_knight.webp",
+          "promoted_lance": "/board-theme/images/pieces/black/promoted_lance.webp",
+          "promoted_pawn": "/board-theme/images/pieces/black/promoted_pawn.webp"
+        },
+        "gote": {
+          "king": "/board-theme/images/pieces/black/king_gote.webp"
+        }
+      },
+      "sample": {
+        "pieces": [
+          "king",
+          "rook",
+          "bishop",
+          "gold",
+          "silver",
+          "knight",
+          "lance",
+          "pawn"
+        ]
+      }
+    },
+    {
+      "name": "whitebase_blacktext",
+      "displayName": "theme.piece.white",
+      "pieces": {
+        "sente": {
+          "king": "/board-theme/images/pieces/white/king_sente.webp",
+          "rook": "/board-theme/images/pieces/white/rook.webp",
+          "bishop": "/board-theme/images/pieces/white/bishop.webp",
+          "gold": "/board-theme/images/pieces/white/gold.webp",
+          "silver": "/board-theme/images/pieces/white/silver.webp",
+          "knight": "/board-theme/images/pieces/white/knight.webp",
+          "lance": "/board-theme/images/pieces/white/lance.webp",
+          "pawn": "/board-theme/images/pieces/white/pawn.webp",
+          "dragon": "/board-theme/images/pieces/white/dragon.webp",
+          "horse": "/board-theme/images/pieces/white/horse.webp",
+          "promoted_silver": "/board-theme/images/pieces/white/promoted_silver.webp",
+          "promoted_knight": "/board-theme/images/pieces/white/promoted_knight.webp",
+          "promoted_lance": "/board-theme/images/pieces/white/promoted_lance.webp",
+          "promoted_pawn": "/board-theme/images/pieces/white/promoted_pawn.webp"
+        },
+        "gote": {
+          "king": "/board-theme/images/pieces/white/king_gote.webp"
+        }
+      },
+      "sample": {
+        "pieces": [
+          "king",
+          "rook",
+          "bishop",
+          "gold",
+          "silver",
+          "knight",
+          "lance",
+          "pawn"
+        ]
+      }
+    }
+  ]
+}

@@ -6,11 +6,15 @@ import { kifMove, kifPv, moveTarget } from "./shogi.js";
 import { DEFAULT_START_SFEN, parseSfen } from "./vendor/sfen.js";
 import { recordApi } from "./record-api.js";
 import { openWorkspace } from "./workspace.js";
+import { displaySettings } from "./display-settings.js";
+import { HANDICAPS } from "./handicaps.js";
 
 const $ = id => document.getElementById(id);
 let session, store, records, workspace, game, board, revision = null;
 let engine, loading = false, enabled = false, batch = false, busy = false, generation = 0;
 let cacheTimer, toastTimer, workspaceDirty = false, recordSave = null, flipped = false;
+let options = { showNext: true, showCandidates: true };
+let batchSeconds = 3;
 const authChannel = new BroadcastChannel("shogi-analyzer-web-session");
 
 const node = () => game.nodes[game.current];
@@ -19,8 +23,9 @@ const linesFor = id => game.evals[id] || [];
 
 function toast(message) {
   $("toast").textContent = message;
+  $("toast").hidden = !message;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $("toast").textContent = ""; }, 4300);
+  toastTimer = setTimeout(() => { $("toast").hidden = true; }, 4300);
 }
 
 function sessionActive() {
@@ -33,7 +38,7 @@ function leave() {
   session = null;
   clearTimeout(cacheTimer);
   generation++;
-  document.querySelector(".workspace").hidden = true;
+  $("app").hidden = true;
   engine?.close();
   location.replace("/login");
 }
@@ -46,16 +51,21 @@ async function validateSession() {
 
 function prepared() {
   const ready = Boolean(engine) && !loading;
-  $("toggleAnalysis").disabled = !ready;
-  $("toggleAnalysis").setAttribute("aria-checked", String(enabled));
-  $("toggleAnalysis").querySelector("b").textContent = enabled ? "ON" : "OFF";
-  $("analyzeAll").disabled = !ready || busy && !batch;
-  $("analyzeAll").textContent = batch ? "中止" : "全解析";
+  for (const id of ["analysisOnOff", "miniOnOff"]) {
+    $(id).disabled = !ready;
+    $(id).setAttribute("aria-checked", String(enabled));
+  }
+  $("analyzeAllBtn").disabled = !ready || busy && !batch;
+  $("analyzeAllBtn").querySelector("span").textContent = batch ? "中止" : "全解析";
+  $("analyzeAllBtn").setAttribute("aria-label", batch ? "中止" : "全解析");
   $("modelDownload").disabled = loading || !session?.engineReady;
-  $("modelDownload").hidden = Boolean(engine);
-  $("modelHelp").hidden = Boolean(engine);
+  const showDownload = !engine && !loading && Boolean(session?.engineReady);
+  if ($("engineSetup").hidden === showDownload) {
+    $("engineSetup").hidden = !showDownload;
+    board?.layout();
+  }
   $("modelDelete").hidden = !engine;
-  $("saveGame").disabled = Boolean(recordSave);
+  $("saveBtn").disabled = Boolean(recordSave);
 }
 
 function choosePromotion() {
@@ -117,6 +127,15 @@ function scoreText(line, sfen) {
   return value > 0 ? "+" + value : String(value);
 }
 
+function renderMoveScore(id) {
+  const score = document.getElementById("eval-" + id);
+  if (!score) return;
+  const line = linesFor(id)[0];
+  const text = line ? scoreText(line, game.nodes[id].sfen) : "";
+  score.textContent = text;
+  score.className = "mv-eval " + (/^[-△]/.test(text) ? "minus" : "plus");
+}
+
 function button(text, action) {
   const element = document.createElement("button");
   element.type = "button";
@@ -125,27 +144,96 @@ function button(text, action) {
   return element;
 }
 
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function icon(name) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "ico");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(ns, "use");
+  use.setAttribute("href", "/icons/ui.svg#i-" + name);
+  svg.append(use);
+  return svg;
+}
+
+function overlaySpecs(lines) {
+  const current = node();
+  const nextId = game.preferred[game.current] ?? current.children[0];
+  const specs = options.showNext ? current.children.map(id => {
+    const next = id === nextId;
+    return [game.nodes[id].move, next ? "next" : "branch", next ? 1 : .7, next ? "指し手" : "分岐", null, false];
+  }) : [];
+  const next = specs.find(spec => spec[1] === "next");
+  const seen = new Set();
+  if (options.showCandidates) lines.forEach((line, index) => {
+    const move = line.pv[0];
+    if (!move || seen.has(move)) return;
+    seen.add(move);
+    const duplicate = next?.[0] === move;
+    const text = scoreText(line, current.sfen);
+    const score = { text, cls: /^[-△]/.test(text) ? "minus" : "plus", promo: move.endsWith("+") ? "成" : "" };
+    if (duplicate) {
+      next[3] = "";
+      next[5] = true;
+    }
+    specs.push([move, index === 0 ? "best" : "best sub", index === 0 || duplicate ? 1 : .6,
+      duplicate ? `指・候${seen.size}` : index === 0 ? "候補手" : `候補${seen.size}`, score, duplicate]);
+  });
+  return specs;
+}
+
 function renderAnalysis() {
   const lines = linesFor(game.current);
-  $("candidates").replaceChildren();
-  for (const line of lines) {
-    const item = document.createElement("li");
+  const sfen = node().sfen, side = position().currentPlayer;
+  const [best] = lines;
+  const score = best ? scoreText(best, sfen) : "—";
+  const value = best ? best.value * (side === "sente" ? 1 : -1) : 0;
+  const gote = value < 0;
+  const advantage = Math.abs(value);
+  const verdict = best?.type === "mate" ? (gote ? "後手勝ち" : "先手勝ち") :
+    advantage < 150 ? "互角" : (gote ? "後手" : "先手") + (advantage >= 2000 ? "勝勢" : advantage >= 800 ? "優勢" : "有利");
+  const percent = best?.type === "mate" ? (gote ? 0 : 100) : Math.round(100 / (1 + Math.exp(-value / 650)));
+  $("evalScore").textContent = $("miniScore").textContent = score;
+  $("evalScore").classList.toggle("minus", gote);
+  $("miniScore").classList.toggle("minus", gote);
+  $("evalVerdict").textContent = best ? verdict : "解析停止中";
+  $("evalVerdict").dataset.side = best && (best.type === "mate" || advantage >= 150) ? (gote ? "gote" : "sente") : "";
+  $("miniVerdict").textContent = best ? verdict : "";
+  $("wrSente").textContent = percent + "%";
+  $("wrGote").textContent = (100 - percent) + "%";
+  $("wrFill").style.width = percent + "%";
+  $("evalMeta").textContent = best ? `深さ ${best.depth}` : "";
+  $("miniDepth").textContent = best?.depth ?? "";
+  $("miniBest").textContent = best && best.pv.length ? kifPv(best.pv.slice(0, 1), sfen, moveTarget(node().move))[0]?.text ?? "" : "";
+  $("pvHead").hidden = !lines.length;
+  $("pvList").replaceChildren(...lines.map(line => {
+    const item = element("li", "pv");
+    const [first, ...rest] = kifPv(line.pv.slice(0, 7), sfen, moveTarget(node().move)).map(move => move.text);
+    const text = scoreText(line, sfen);
+    const moves = element("span", "pv-moves");
+    moves.append(element("b", "", first ?? ""), element("span", "pv-continuation", rest.join(" ")));
+    const depth = element("span", "pv-metrics");
+    depth.append(element("span", "pv-depth", line.depth));
     const playButton = button("", () => play(line.pv[0]));
-    const score = document.createElement("b");
-    score.textContent = scoreText(line, node().sfen);
-    const pv = document.createElement("span");
-    pv.textContent = kifPv(line.pv.slice(0, 7), node().sfen, moveTarget(node().move)).map(move => move.text).join(" ");
-    playButton.title = pv.textContent;
-    playButton.append(score, pv);
-    item.append(playButton);
-    $("candidates").append(item);
-  }
-  board.setLines(lines);
+    playButton.className = "pv-play";
+    playButton.setAttribute("aria-label", first ? `${first}を指す` : "候補手を指す");
+    playButton.append(icon("play"));
+    item.append(element("span", "pv-idx", line.index), element("span", "pv-score " + (/^[-△]/.test(text) ? "minus" : "plus"), text),
+      moves, depth, playButton);
+    return item;
+  }));
+  board.setOverlay(overlaySpecs(lines));
   renderGraph();
 }
 
 function renderGraph() {
-  const canvas = $("graph"), ratio = window.devicePixelRatio || 1;
+  const canvas = $("evalGraph"), ratio = window.devicePixelRatio || 1;
   const width = canvas.clientWidth, height = canvas.clientHeight;
   if (!width || !height) return;
   canvas.width = width * ratio;
@@ -156,14 +244,15 @@ function renderGraph() {
   const path = currentLine(game);
   const x = index => plot.left + index * (plot.right - plot.left) / Math.max(1, path.length - 1);
   const y = value => plot.top + (3000 - Math.max(-3000, Math.min(3000, value))) * (plot.bottom - plot.top) / 6000;
+  const theme = getComputedStyle(document.documentElement);
   ctx.font = "11px sans-serif";
-  for (const value of [3000, 0, -3000]) {
-    ctx.fillStyle = "#a9bdb4";
-    ctx.fillText(String(value), 2, y(value) + 4);
+  for (const value of [3000, 1500, 0, -1500, -3000]) {
+    ctx.fillStyle = theme.getPropertyValue("--muted");
+    ctx.fillText(value > 0 ? "+" + value : String(value), 2, y(value) + 4);
     ctx.strokeStyle = "#48605a";
     ctx.beginPath(); ctx.moveTo(plot.left, y(value)); ctx.lineTo(plot.right, y(value)); ctx.stroke();
   }
-  ctx.strokeStyle = "#ecc17b";
+  ctx.strokeStyle = theme.getPropertyValue("--accent");
   ctx.lineWidth = 2;
   let previous = false;
   ctx.beginPath();
@@ -178,7 +267,12 @@ function renderGraph() {
     previous = true;
   });
   ctx.stroke();
-  ctx.strokeStyle = "#8ed7c0";
+  path.forEach((id, index) => {
+    if (game.nodes[id].children.length < 2) return;
+    ctx.fillStyle = theme.getPropertyValue("--accent");
+    ctx.fillText("⑂", x(index) - 5, plot.bottom - 5);
+  });
+  ctx.strokeStyle = theme.getPropertyValue("--accent");
   ctx.lineWidth = 1;
   ctx.beginPath();
   const current = x(path.indexOf(game.current));
@@ -188,35 +282,74 @@ function renderGraph() {
 function render() {
   const path = currentLine(game);
   const current = path.indexOf(game.current);
-  $("title").value = game.title;
-  $("comment").value = node().comment;
-  $("seek").max = path.length - 1;
-  $("seek").value = current;
-  $("ply").textContent = `${current}/${path.length - 1}`;
-  $("first").disabled = $("prev").disabled = current === 0;
-  $("last").disabled = $("next").disabled = current === path.length - 1;
-  const moves = $("moves"), scrollTop = moves.scrollTop;
+  $("titleLabel").textContent = game.title;
+  $("commentInput").value = node().comment;
+  $("plySlider").max = path.length - 1;
+  $("plySlider").value = current;
+  $("plyNow").textContent = current;
+  $("plyMax").textContent = path.length - 1;
+  $("kifuSub").textContent = `${path.length - 1}手`;
+  $("turnChip").textContent = position().currentPlayer === "sente" ? "▲先手番" : "△後手番";
+  $("btnStart").disabled = $("btnPrev").disabled = current === 0;
+  $("btnEnd").disabled = $("btnNext").disabled = current === path.length - 1;
+  const moves = $("moveList"), scrollTop = moves.scrollTop;
   moves.replaceChildren(...path.map((id, i) => {
-    const row = document.createElement("li");
-    const move = button(`${i ? i + "　" : ""}${labelMove(id)}`, () => jump(id));
+    const row = element("li", "mv");
+    row.classList.toggle("cur", id === game.current);
+    row.classList.toggle("root", !i);
+    const move = button("", () => jump(id));
+    move.className = "mv-go";
     move.setAttribute("aria-current", String(id === game.current));
+    const number = element("span", "mv-no", i || "");
+    const label = element("span", "mv-text", labelMove(id));
+    const line = linesFor(id)[0];
+    const score = line ? scoreText(line, game.nodes[id].sfen) : "";
+    const evaluation = element("span", "mv-eval " + (/^[-△]/.test(score) ? "minus" : "plus"), score);
+    evaluation.id = "eval-" + id;
+    const marker = element("span", "mv-branch");
     if (game.nodes[id].children.length > 1) {
-      const marker = document.createElement("span");
-      marker.textContent = "⑂";
       marker.setAttribute("aria-label", "次の手に分岐あり");
-      move.append(marker);
+      marker.append(icon("branch"));
     }
-    row.append(move);
+    move.append(number, label, evaluation, marker);
+    const remove = button("", () => removeVariation(id));
+    remove.className = "mv-del";
+    remove.disabled = !i;
+    remove.setAttribute("aria-label", `${i}手目から削除`);
+    remove.append(icon("close"));
+    row.append(remove, move);
     return row;
   }));
   moves.scrollTop = scrollTop;
-  moves.querySelector("[aria-current=true]")?.scrollIntoView({ block: "nearest", container: "nearest" });
-  const branches = $("branches");
+  moves.querySelector(".cur")?.scrollIntoView({ block: "nearest", container: "nearest" });
+  const branches = $("variations");
   branches.hidden = node().children.length < 2;
-  branches.replaceChildren(...node().children.map(id => button(labelMove(id), () => jump(id))));
+  $("varChips").replaceChildren(...node().children.map(id => {
+    const choice = button(labelMove(id), () => jump(id));
+    choice.className = "chip";
+    return choice;
+  }));
   board.update(node().move);
   renderAnalysis();
   prepared();
+}
+
+function removeVariation(id) {
+  if (!sessionActive() || id === "root" || !window.confirm("この指し手と、その先の変化を削除しますか？")) return;
+  const parent = game.nodes[game.nodes[id].parent];
+  parent.children = parent.children.filter(child => child !== id);
+  if (game.preferred[parent.id] === id) delete game.preferred[parent.id];
+  const pending = [id];
+  while (pending.length) {
+    const removed = pending.pop();
+    pending.push(...game.nodes[removed].children);
+    delete game.nodes[removed];
+    delete game.evals[removed];
+    delete game.preferred[removed];
+    if (game.current === removed) game.current = parent.id;
+  }
+  changePosition();
+  scheduleCache();
 }
 
 function scheduleCache() {
@@ -238,7 +371,7 @@ function checkpointWorkspace() {
   if (!workspace || !game || !session || Date.now() >= session.expiresAt) return Promise.resolve();
   if (!workspaceDirty) return workspace.flush();
   workspaceDirty = false;
-  const snapshot = { game: structuredClone(game), revision, flipped, multipv: Number($("multipv").value) };
+  const snapshot = { game: structuredClone(game), revision, flipped, multipv: Number($("multipvSel").value) };
   return workspace.save(snapshot);
 }
 
@@ -298,11 +431,12 @@ async function runAnalysis() {
       if (target !== generation || !sessionActive()) break;
       $("engineStatus").textContent = analyzingAll ? `全解析中 ${index + 1}/${plan.length}` : "解析中…";
       const scores = new Map();
-      await engine.search(positionCommand(data, id), Number($("multipv").value), analyzingAll ? 750 : 3000, info => {
+      await engine.search(positionCommand(data, id), Number($("multipvSel").value), analyzingAll ? batchSeconds * 1000 : 3000, info => {
         if (target !== generation) return;
         scores.set(info.index, info);
         data.evals[id] = [...scores.values()].sort((a, b) => a.index - b.index);
         markWorkspace();
+        renderMoveScore(id);
         renderAnalysis();
       });
     }
@@ -397,25 +531,123 @@ async function library() {
 }
 
 function wire() {
-  $("first").onclick = () => jump("root");
-  $("prev").onclick = () => byPly(-1);
-  $("next").onclick = () => byPly(1);
-  $("last").onclick = () => jump(currentLine(game).at(-1));
-  $("flip").onclick = () => { flipped = !flipped; board.flip(); scheduleCache(); };
-  $("seek").oninput = event => jump(currentLine(game)[Number(event.target.value)]);
-  $("graph").onclick = event => {
+  function setDrawer(open) {
+    document.body.classList.toggle("kifu-open", open);
+    $("kifuBackdrop").hidden = !open;
+    $("kifuDrawerBtn").setAttribute("aria-expanded", String(open));
+  }
+  $("kifuDrawerBtn").onclick = () => setDrawer(!document.body.classList.contains("kifu-open"));
+  $("kifuDrawerClose").onclick = $("kifuBackdrop").onclick = () => setDrawer(false);
+  $("titleEditBtn").onclick = () => {
+    $("title").value = game.title;
+    $("titleDialog").returnValue = "";
+    $("titleDialog").showModal();
+    $("title").select();
+  };
+  $("titleDialog").onclose = () => {
+    if ($("titleDialog").returnValue !== "apply") return;
+    game.title = $("title").value;
+    $("titleLabel").textContent = game.title;
+    scheduleCache();
+  };
+  $("menuBtn").onclick = () => $("menuDialog").showModal();
+  for (const item of $("menuDialog").querySelectorAll("[data-action]")) {
+    item.onclick = () => { $("menuDialog").close(); $(item.dataset.action).click(); };
+  }
+  $("settingsBtn").onclick = () => $("settingsDialog").showModal();
+  $("licenseBtn").onclick = () => { location.href = "/license"; };
+  $("engineSettingsBtn").onclick = () => $("modelDialog").showModal();
+  let sharedImage, sharedUrl;
+  $("shareBtn").onclick = async () => {
+    if (!sessionActive()) return;
+    try {
+      sharedImage = await board.captureImage();
+      if (!sharedImage) throw new Error("局面の画像を作成できませんでした。");
+      sharedUrl = URL.createObjectURL(sharedImage);
+      $("shareImage").src = sharedUrl;
+      $("shareCopy").hidden = !navigator.clipboard?.write || typeof ClipboardItem === "undefined";
+      $("shareNative").hidden = !navigator.canShare?.({ files: [new File([sharedImage], "shogi.png", { type: "image/png" })] });
+      $("shareDialog").showModal();
+    } catch (error) { toast(error.message); }
+  };
+  $("shareDialog").onclose = () => {
+    $("shareImage").removeAttribute("src");
+    URL.revokeObjectURL(sharedUrl);
+  };
+  $("shareSave").onclick = () => download(sharedUrl, "shogi.png");
+  $("shareCopy").onclick = async () => {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": sharedImage })]);
+      toast("局面の画像をコピーしました。");
+    } catch { toast("局面の画像をコピーできませんでした。"); }
+  };
+  $("shareNative").onclick = async () => {
+    try {
+      await navigator.share({ files: [new File([sharedImage], "shogi.png", { type: "image/png" })] });
+    } catch (error) { if (error.name !== "AbortError") toast("局面の画像を共有できませんでした。"); }
+  };
+  $("batchSeconds").value = batchSeconds;
+  $("batchSeconds").onchange = () => {
+    batchSeconds = Math.min(120, Math.max(.5, Number($("batchSeconds").value) || 3));
+    $("batchSeconds").value = batchSeconds;
+    try { localStorage.setItem("shogi-wasm-batch-seconds", String(batchSeconds)); } catch {}
+  };
+  function openLoadMenu(open) {
+    $("loadPop").hidden = !open;
+    $("loadBtn").setAttribute("aria-expanded", String(open));
+  }
+  $("loadBtn").onclick = () => openLoadMenu($("loadPop").hidden);
+  document.addEventListener("pointerdown", event => {
+    if (!$("loadMenu").contains(event.target)) openLoadMenu(false);
+  });
+  function importDialog(file) {
+    openLoadMenu(false);
+    $("importError").textContent = "";
+    $("importDialog").showModal();
+    if (file) $("importFile").click();
+    else $("importText").focus();
+  }
+  $("importBtn").onclick = () => importDialog(true);
+  $("pasteBtn").onclick = async () => {
+    importDialog(false);
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text && $("importDialog").open && !$("importText").value) $("importText").value = text;
+    } catch {}
+  };
+  $("btnStart").onclick = () => jump("root");
+  $("btnPrev").onclick = () => byPly(-1);
+  $("btnNext").onclick = () => byPly(1);
+  $("btnEnd").onclick = () => jump(currentLine(game).at(-1));
+  $("flipBtn").onclick = () => { flipped = !flipped; board.flip(); scheduleCache(); };
+  $("plySlider").oninput = event => jump(currentLine(game)[Number(event.target.value)]);
+  $("evalGraph").onclick = event => {
     const path = currentLine(game);
-    const x = Math.max(0, Math.min(1, (event.offsetX - 39) / Math.max(1, $("graph").clientWidth - 47)));
+    const x = Math.max(0, Math.min(1, (event.offsetX - 39) / Math.max(1, $("evalGraph").clientWidth - 47)));
     jump(path[Math.round(x * (path.length - 1))]);
   };
-  $("title").oninput = event => { game.title = event.target.value; scheduleCache(); };
-  $("comment").oninput = event => { node().comment = event.target.value; scheduleCache(); };
-  $("newGame").onclick = () => {
-    if (sessionActive()) { pauseAnalysis(); loadGame(newGame()); }
+  $("commentInput").oninput = event => { node().comment = event.target.value; scheduleCache(); };
+  $("handicap").replaceChildren(...HANDICAPS.map(([name, sfen]) => new Option(name, sfen ?? "")));
+  $("newGameBtn").onclick = () => {
+    if (!sessionActive()) return;
+    $("handicap").value = "";
+    $("newGameDialog").returnValue = "";
+    $("newGameDialog").showModal();
   };
-  $("saveGame").onclick = saveRecord;
-  $("openLibrary").onclick = () => library().catch(error => toast(error.message));
-  $("openImport").onclick = () => { $("importError").textContent = ""; $("importDialog").showModal(); };
+  $("newGameDialog").onclose = () => {
+    if ($("newGameDialog").returnValue !== "create" || !sessionActive()) return;
+    pauseAnalysis();
+    loadGame(newGame(undefined, $("handicap").value || DEFAULT_START_SFEN));
+  };
+  $("saveBtn").onclick = saveRecord;
+  $("openBtn").onclick = () => library().catch(error => toast(error.message));
+  $("loadOpenItem").onclick = () => { openLoadMenu(false); $("openBtn").click(); };
+  $("kifuCopyBtn").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(exportGame(game));
+      toast(game.start === DEFAULT_START_SFEN ? "KIFをコピーしました。" : "USIをコピーしました。");
+    } catch { toast("棋譜をコピーできませんでした。"); }
+  };
   $("applyImport").onclick = async () => {
     try {
       if (!sessionActive()) return;
@@ -435,14 +667,11 @@ function wire() {
       $("importText").value = "";
     } catch (error) { $("importError").textContent = error.message; }
   };
-  $("exportKif").onclick = () => {
+  $("exportBtn").onclick = () => {
     if (!sessionActive()) return;
     const url = URL.createObjectURL(new Blob([exportGame(game)], { type: "text/plain;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = (game.title.replace(/[\\/:*?"<>|]/g, "_").trim() || "棋譜") +
-      (game.start === DEFAULT_START_SFEN ? ".kif" : ".usi");
-    link.click();
+    download(url, (game.title.replace(/[\\/:*?"<>|]/g, "_").trim() || "棋譜") +
+      (game.start === DEFAULT_START_SFEN ? ".kif" : ".usi"));
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   $("modelDownload").onclick = () => initEngine(true);
@@ -455,7 +684,7 @@ function wire() {
       prepared();
     } catch (error) { toast(error.message); }
   };
-  $("toggleAnalysis").onclick = () => {
+  $("analysisOnOff").onclick = () => {
     if (enabled) { stopAnalysis("常時解析を停止しました。"); return; }
     if (batch) stopAnalysis();
     enabled = true;
@@ -464,11 +693,28 @@ function wire() {
     prepared();
     runAnalysis();
   };
-  $("multipv").onchange = () => {
+  $("miniOnOff").onclick = () => $("analysisOnOff").click();
+  function showMultiPv() {
+    for (const item of $("multipvSeg").querySelectorAll("button")) {
+      const selected = item.dataset.v === $("multipvSel").value;
+      item.classList.toggle("on", selected);
+      item.setAttribute("role", "radio");
+      item.setAttribute("aria-checked", String(selected));
+    }
+  }
+  for (const item of $("multipvSeg").querySelectorAll("button")) {
+    item.onclick = () => {
+      $("multipvSel").value = item.dataset.v;
+      $("multipvSel").onchange();
+    };
+  }
+  $("multipvSel").onchange = () => {
+    showMultiPv();
     if (enabled) changePosition();
     scheduleCache();
   };
-  $("analyzeAll").onclick = () => {
+  showMultiPv();
+  $("analyzeAllBtn").onclick = () => {
     if (batch) { stopAnalysis("全解析を中止しました。"); return; }
     if (enabled) stopAnalysis();
     batch = true;
@@ -489,9 +735,18 @@ function wire() {
     } catch (error) { toast(error.message); }
   };
   document.addEventListener("keydown", event => {
+    if (event.key === "Escape") { openLoadMenu(false); setDrawer(false); }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      saveRecord();
+      return;
+    }
     if (event.target.matches("textarea,input,select,button") || document.querySelector("dialog[open]")) return;
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") byPly(event.key === "ArrowLeft" ? -1 : 1);
-    if (event.code === "Space") { event.preventDefault(); if (!event.repeat) $("toggleAnalysis").click(); }
+    if (event.key === "Home") { event.preventDefault(); $("btnStart").click(); }
+    if (event.key === "End") { event.preventDefault(); $("btnEnd").click(); }
+    if (event.key.toLowerCase() === "f") $("flipBtn").click();
+    if (event.code === "Space") { event.preventDefault(); if (!event.repeat) $("analysisOnOff").click(); }
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) background();
@@ -500,7 +755,14 @@ function wire() {
   window.addEventListener("blur", background);
   window.addEventListener("pagehide", background);
   window.addEventListener("online", syncWorkspace);
-  new ResizeObserver(renderGraph).observe($("graph"));
+  new ResizeObserver(renderGraph).observe($("evalGraph"));
+}
+
+function download(url, name) {
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
 }
 
 async function main() {
@@ -532,16 +794,19 @@ async function main() {
   game = restored?.game || newGame();
   revision = restored?.revision ?? null;
   flipped = restored?.flipped ?? false;
-  $("multipv").value = restored?.multipv ?? 1;
+  $("multipvSel").value = restored?.multipv ?? 1;
+  try { batchSeconds = Math.min(120, Math.max(.5, Number(localStorage.getItem("shogi-wasm-batch-seconds")) || 3)); } catch {}
   board = createBoard(position, play, choosePromotion);
   if (flipped) board.flip();
   wire();
-  document.querySelector(".workspace").hidden = false;
+  await displaySettings(board, value => { options = value; render(); });
+  $("app").hidden = false;
+  board.layout();
   render();
   syncWorkspace();
   setTimeout(sessionActive, Math.max(0, session.expiresAt - Date.now()));
   window.addEventListener("pageshow", async event => {
-    if (event.persisted) { document.querySelector(".workspace").hidden = true; location.reload(); }
+    if (event.persisted) { $("app").hidden = true; location.reload(); }
   });
   authChannel.onmessage = event => { if (event.data === "logout") leave(); };
   window.addEventListener("focus", () => validateSession().then(() => syncWorkspace()).catch(() => {}));

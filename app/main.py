@@ -17,8 +17,8 @@ SESSION = "shogi_session"
 FLOW = "shogi_google_flow"
 PAGE_CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; "
-    "img-src 'self'; font-src 'self'; connect-src 'self' https://raw.githubusercontent.com; "
-    "worker-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+    "img-src 'self' blob:; font-src 'self'; connect-src 'self' https://raw.githubusercontent.com; "
+    "worker-src 'self'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 )
 ENGINE_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'"
 
@@ -148,12 +148,20 @@ def create_app(config=None, records_path=RECORDS):
         cache = "no-cache" if public else "private, no-store"
         return FileResponse(RUNTIME / name, media_type=types[name], headers={"Cache-Control": cache})
 
-    for directory in ("js", "icons", "board-theme"):
+    for directory in ("js", "icons", "board-theme", "css", "img"):
         app.mount("/" + directory, StaticFiles(directory=WEB / directory), name=directory)
 
     @app.get("/style.css")
     def style():
         return FileResponse(WEB / "style.css")
+
+    @app.get("/app.css")
+    def app_style():
+        return FileResponse(WEB / "app.css")
+
+    @app.get("/manifest.webmanifest")
+    def app_manifest():
+        return FileResponse(WEB / "manifest.webmanifest", media_type="application/manifest+json")
 
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon():

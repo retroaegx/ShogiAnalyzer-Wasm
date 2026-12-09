@@ -1,32 +1,46 @@
 import { HAND_ORDER, PIECE_JA, canPromote, legalDrops, legalMovesFrom, moveTarget, mustPromote } from "./shogi.js";
 import { buildUsiDrop, buildUsiMove } from "./vendor/usi.js";
-
-const SVG = "http://www.w3.org/2000/svg";
+import { createBoardLayout } from "./board-layout.js";
+import { createBoardOverlay } from "./board-overlay.js";
 
 export function createBoard(getPosition, chooseMove, choosePromotion) {
-  const board = document.getElementById("board");
-  const arrows = document.getElementById("arrows");
+  const els = Object.fromEntries(["board", "boardArea", "boardStage", "boardBg", "boardGrid", "coordFiles",
+    "coordRanks", "boardOverlay", "miniEval"].map(id => [id, document.getElementById(id)]));
+  els.navbar = document.querySelector(".navbar");
+  els.analysisCtl = document.querySelector(".analysis-ctl");
+  els.analyzeAllBtn = document.getElementById("analyzeAllBtn");
+  const frame = document.getElementById("boardFrame");
   const hands = [document.getElementById("handTop"), document.getElementById("handBottom")];
   const squares = Array.from({ length: 81 }, (_, i) => {
     const button = document.createElement("button");
     button.type = "button";
     button.onclick = () => tap(Math.floor(i / 9), i % 9);
-    board.append(button);
+    els.boardGrid.append(button);
     return button;
   });
   let selection;
   let flipped = false;
   let last;
-  let lines = [];
+  let specs = [];
+  let geometry, pieces;
+  let showCoords = true, showLegal = true;
   let choosing = false;
+  let drag, suppressClick = false;
 
   function display(value) { return flipped ? 8 - value : value; }
+  const upsideDown = owner => (owner === "gote") !== flipped;
+  const drawOverlay = createBoardOverlay(els.boardOverlay, (row, col) => ({ vr: display(row), vc: display(col) }), upsideDown);
+  const layout = createBoardLayout(els, geom => {
+    geometry = geom;
+    drawOverlay(geometry, specs, getPosition());
+  });
 
-  function pieceImage(type, rotate) {
+  function pieceImage(type, owner, onBoard = false) {
     const image = new Image();
-    image.src = `/board-theme/images/pieces/mokume/${type}.webp`;
+    image.src = pieces?.[owner]?.[type] || pieces?.[type] || `/board-theme/images/pieces/mokume/${type}.webp`;
     image.alt = "";
-    if (rotate) image.style.transform = "rotate(180deg)";
+    image.draggable = false;
+    if (onBoard) image.className = upsideDown(owner) ? "piece gote" : "piece";
     return image;
   }
 
@@ -55,29 +69,46 @@ export function createBoard(getPosition, chooseMove, choosePromotion) {
     render();
   }
 
-  function drawArrows() {
-    arrows.replaceChildren();
-    for (let i = lines.length - 1; i >= 0; i--) {
-      const move = moveTarget(lines[i].pv[0]);
-      if (!move) continue;
-      const end = { x: display(move.col) * 10 + 5, y: display(move.row) * 10 + 5 };
-      const color = i === 0 ? "#72ffde" : i === 1 ? "#ffe298" : "#b9c8ff";
-      const shape = document.createElementNS(SVG, "path");
-      if (move.fromRow == null) {
-        shape.setAttribute("d", `M ${end.x + 3.8} ${end.y} a 3.8 3.8 0 1 1 -7.6 0 a 3.8 3.8 0 1 1 7.6 0`);
-      } else {
-        const x = display(move.fromCol) * 10 + 5, y = display(move.fromRow) * 10 + 5;
-        const angle = Math.atan2(end.y - y, end.x - x);
-        const wing = (direction) => [end.x - 4 * Math.cos(angle + direction * .5), end.y - 4 * Math.sin(angle + direction * .5)];
-        shape.setAttribute("d", `M ${x} ${y} L ${end.x} ${end.y} M ${wing(-1).join(" ")} L ${end.x} ${end.y} L ${wing(1).join(" ")}`);
-      }
-      shape.setAttribute("fill", "none");
-      shape.setAttribute("stroke", color);
-      shape.setAttribute("stroke-width", i === 0 ? "1.05" : ".8");
-      shape.setAttribute("stroke-linecap", "round");
-      shape.setAttribute("stroke-linejoin", "round");
-      arrows.append(shape);
+  function renderCoordinates() {
+    for (const [list, labels] of [[els.coordFiles, "９８７６５４３２１"], [els.coordRanks, "一二三四五六七八九"]]) {
+      list.replaceChildren(...Array.from({ length: 9 }, (_, index) => {
+        const label = document.createElement("span");
+        label.textContent = labels[display(index)];
+        return label;
+      }));
     }
+    frame.classList.toggle("no-coords", !showCoords);
+  }
+
+  function indicator(className) {
+    const element = document.createElement("span");
+    element.className = "ind " + className;
+    element.setAttribute("aria-hidden", "true");
+    return element;
+  }
+
+  function captureImage() {
+    const canvas = document.createElement("canvas");
+    const { natW, natH, xs, ys } = geometry;
+    canvas.width = natW;
+    canvas.height = natH;
+    const context = canvas.getContext("2d");
+    context.drawImage(els.boardBg, 0, 0, natW, natH);
+    squares.forEach((square, index) => {
+      const piece = square.querySelector("img");
+      if (!piece?.naturalWidth) return;
+      const row = Math.floor(index / 9), col = index % 9;
+      const width = (xs[col + 1] - xs[col]) * .94;
+      const height = (ys[row + 1] - ys[row]) * .94;
+      const scale = Math.min(width / piece.naturalWidth, height / piece.naturalHeight);
+      const w = piece.naturalWidth * scale, h = piece.naturalHeight * scale;
+      context.save();
+      context.translate((xs[col + 1] + xs[col]) / 2, (ys[row + 1] + ys[row]) / 2);
+      if (piece.classList.contains("gote")) context.rotate(Math.PI);
+      context.drawImage(piece, -w / 2, -h / 2, w, h);
+      context.restore();
+    });
+    return new Promise(resolve => canvas.toBlob(resolve, "image/png"));
   }
 
   function render() {
@@ -86,20 +117,24 @@ export function createBoard(getPosition, chooseMove, choosePromotion) {
       const row = display(Math.floor(i / 9)), col = display(i % 9);
       const piece = p.board[row][col];
       button.setAttribute("aria-label", `${9 - col}${"一二三四五六七八九"[row]} ${piece ? PIECE_JA[piece.piece] : "空き"}`);
-      button.className = "";
-      button.classList.toggle("selected", selection?.r === row && selection?.c === col);
-      button.classList.toggle("last", last?.row === row && last?.col === col);
-      button.classList.toggle("legal", Boolean(selection?.targets.some(to => to.row === row && to.col === col)));
-      const key = piece ? piece.owner + piece.piece + flipped : "";
-      if (button.dataset.piece !== key) {
-        button.dataset.piece = key;
-        button.replaceChildren(...(piece ? [pieceImage(piece.piece, (piece.owner === "gote") !== flipped)] : []));
-      }
+      const elements = [];
+      if (piece) elements.push(pieceImage(piece.piece, piece.owner, true));
+      button.className = "sq";
+      button.classList.toggle("sel", selection?.r === row && selection?.c === col);
+      button.classList.toggle("last-to", last?.row === row && last?.col === col);
+      if (last?.fromRow === row && last?.fromCol === col) elements.push(indicator("ind-from"));
+      if (showLegal && selection?.targets.some(to => to.row === row && to.col === col)) elements.push(indicator("ind-move"));
+      button.replaceChildren(...elements);
+      button.dataset.square = String(i);
     });
     const sides = flipped ? ["sente", "gote"] : ["gote", "sente"];
     hands.forEach((hand, index) => {
       const side = sides[index];
-      hand.replaceChildren(side === "sente" ? "▲先手" : "△後手");
+      const stand = hand.parentElement;
+      stand.querySelector(".mark").textContent = side === "sente" ? "☗" : "☖";
+      stand.querySelector(".stand-label span:last-child").textContent = side === "sente" ? "先手" : "後手";
+      stand.classList.toggle("to-move", side === p.currentPlayer);
+      hand.replaceChildren();
       for (const type of HAND_ORDER) {
         const count = p.capturedPieces[side][type];
         if (!count) continue;
@@ -108,9 +143,12 @@ export function createBoard(getPosition, chooseMove, choosePromotion) {
         button.disabled = p.currentPlayer !== side;
         button.setAttribute("aria-label", `${PIECE_JA[type]}を打つ（${count}枚）`);
         button.classList.toggle("selected", selection?.drop === type && p.currentPlayer === side);
-        button.append(pieceImage(type, index === 0));
+        button.classList.add("hand-piece");
+        button.classList.toggle("gote", upsideDown(side));
+        button.append(pieceImage(type, side));
         if (count > 1) {
-          const badge = document.createElement("small");
+          const badge = document.createElement("span");
+          badge.className = "cnt";
           badge.textContent = count;
           button.append(badge);
         }
@@ -118,15 +156,58 @@ export function createBoard(getPosition, chooseMove, choosePromotion) {
           selection = { drop: type, targets: legalDrops(p.board, type, side) };
           render();
         };
+        button.onpointerdown = event => {
+          if (!button.disabled && event.button === 0) startDrag(event, { drop: type, targets: legalDrops(p.board, type, side) });
+        };
         hand.append(button);
       }
     });
-    drawArrows();
+    drawOverlay(geometry, specs, p);
   }
 
+  function startDrag(event, selected) {
+    drag = { selected, x: event.clientX, y: event.clientY, pointer: event.pointerId };
+  }
+  els.boardGrid.addEventListener("pointerdown", event => {
+    const index = event.target.closest(".sq")?.dataset.square;
+    if (index == null || event.button !== 0 || choosing) return;
+    const r = display(Math.floor(Number(index) / 9)), c = display(Number(index) % 9);
+    const p = getPosition(), piece = p.board[r][c];
+    if (piece?.owner === p.currentPlayer) startDrag(event, { r, c, targets: legalMovesFrom(p.board, r, c, piece) });
+  });
+  window.addEventListener("pointerup", event => {
+    if (!drag || event.pointerId !== drag.pointer) return;
+    const { x, y, selected } = drag;
+    drag = null;
+    if (Math.hypot(event.clientX - x, event.clientY - y) < 6) return;
+    const index = document.elementFromPoint(event.clientX, event.clientY)?.closest(".sq")?.dataset.square;
+    if (index == null) return;
+    selection = selected;
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 0);
+    tap(Math.floor(Number(index) / 9), Number(index) % 9);
+  });
+  window.addEventListener("pointercancel", () => { drag = null; });
+  els.boardStage.addEventListener("click", event => {
+    if (suppressClick) event.stopImmediatePropagation();
+  }, true);
+  window.addEventListener("resize", layout.layout);
+
   return {
-    update(move) { last = moveTarget(move); selection = null; render(); },
-    setLines(value) { lines = value; drawArrows(); },
-    flip() { flipped = !flipped; render(); },
+    update(move) { last = moveTarget(move); selection = null; drag = null; render(); },
+    setOverlay(value) { specs = value; drawOverlay(geometry, specs, getPosition()); },
+    captureImage,
+    flip() { flipped = !flipped; renderCoordinates(); render(); },
+    async theme(background, pieceSet, options) {
+      const reloadBoard = els.boardBg.getAttribute("src") !== background.background;
+      pieces = pieceSet.pieces;
+      showCoords = options.showCoords;
+      showLegal = options.showLegal;
+      renderCoordinates();
+      if (reloadBoard) await layout.loadTheme(background);
+      else layout.layout();
+      render();
+    },
+    layout: layout.layout,
   };
 }
