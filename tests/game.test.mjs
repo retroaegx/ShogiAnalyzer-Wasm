@@ -32,4 +32,6 @@ test("multi-PV scores preserve rank, side-relative centipawns and mate scores", 
     { index: 2, depth: 16, type: "cp", value: -20, nodes: 810, pv: ["7g7f", "3c3d"] });
   assert.equal(parseInfo("info depth 10 score mate -4 pv 7g7f").value, -4);
   assert.equal(parseInfo("info string loading progress file"), null);
+  assert.deepEqual(parseInfo("info depth 0 score mate 0"), { index: 1, depth: 0, type: "mate", value: 0, pv: [] });
+  assert.deepEqual(parseInfo("info depth 22 score cp 20 pv 7g7f 3c3d repetition").pv, ["7g7f", "3c3d"]);
 });

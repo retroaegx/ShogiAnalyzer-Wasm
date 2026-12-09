@@ -339,7 +339,7 @@ function drawGraphBranches(ctx, line, shownPly, branchCount, g) {
   }
 }
 
-export function createEvalGraph(canvas, { current, path, evaluation, branchCount, jump }) {
+export function createEvalGraph(canvas, { current, path, evaluation, branchCount, jump, canSeek }) {
   let geometry, gesture;
   function render() {
     const line = path();
@@ -369,7 +369,7 @@ export function createEvalGraph(canvas, { current, path, evaluation, branchCount
   }
 
   canvas.addEventListener("pointerdown", event => {
-    if (gesture || !geometry || event.button !== 0) return;
+    if (gesture || !geometry || event.button !== 0 || !canSeek()) return;
     event.preventDefault();
     gesture = { id: event.pointerId, line: path(), ply: -1, lastVisit: -Infinity, timer: null };
     canvas.setPointerCapture(event.pointerId);

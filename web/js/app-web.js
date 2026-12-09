@@ -1,6 +1,6 @@
 import { openStore } from "./browser-store.js";
 import { createBoard } from "./board.js?v=ui-parity";
-import { UsiEngine, MODEL, downloadModel } from "./engine.js?v=ui-parity";
+import { UsiEngine, MODEL, downloadModel } from "./engine.js?v=batch-scores";
 import { appendMove, currentLine, exportGame, importGame, newGame, positionCommand } from "./game.js";
 import { kifMove, kifPv, moveTarget } from "./shogi.js";
 import { DEFAULT_START_SFEN, parseSfen } from "./vendor/sfen.js";
@@ -10,8 +10,8 @@ import { displaySettings } from "./display-settings.js?v=engine-compat";
 import { createDialogs } from "./dialogs.js";
 import { wireShareDialog } from "./share_dialog.js";
 import { HANDICAPS } from "./handicaps.js";
-import { createEvalGraph } from "./eval-graph.js";
-import { setupInstallSuggestion } from "./install-suggestion.js";
+import { createEvalGraph } from "./eval-graph.js?v=batch-lock";
+import { setupInstallSuggestion } from "./install-suggestion.js?v=pc-prompt";
 
 const $ = id => document.getElementById(id);
 let session, store, records, workspace, game, board, revision = null;
@@ -32,6 +32,7 @@ const graph = createEvalGraph($("evalGraph"), {
   evaluation: id => senteScore(linesFor(id)[0], game.nodes[id].sfen),
   branchCount: id => game.nodes[id].children.length,
   jump,
+  canSeek: () => !batch,
 });
 
 function toast(message) {
@@ -68,7 +69,7 @@ function prepared() {
     $(id).disabled = !ready;
     $(id).setAttribute("aria-checked", String(enabled));
   }
-  $("analyzeAllBtn").disabled = !ready || busy && !batch;
+  $("analyzeAllBtn").disabled = loading || !session?.engineReady;
   $("analyzeAllBtn").querySelector("span").textContent = batch ? "中止" : "全解析";
   $("analyzeAllBtn").setAttribute("aria-label", batch ? "中止" : "全解析");
   $("modelDownload").disabled = loading || !session?.engineReady || !store;
@@ -81,6 +82,10 @@ function prepared() {
   $("multipvSel").disabled = !ready;
   for (const item of $("multipvSeg").querySelectorAll("button")) item.disabled = !ready;
   $("analyzeAllBtn").classList.toggle("running", batch);
+  document.body.classList.toggle("batch-lock", batch);
+  $("btnStart").disabled = $("btnPrev").disabled = batch || game.current === "root";
+  $("btnEnd").disabled = $("btnNext").disabled = batch || !node().children.length;
+  $("plySlider").disabled = batch;
   $("batchProgress").hidden = !batchPosition;
   $("miniEval").classList.toggle("batching", batch);
   if (batchPosition) {
@@ -102,7 +107,7 @@ function choosePromotion() {
 }
 
 function play(move) {
-  if (!sessionActive()) return;
+  if (batch || !sessionActive()) return;
   try { appendMove(game, move); } catch (error) { toast(error.message); return; }
   changePosition();
   scheduleCache();
@@ -125,7 +130,7 @@ function changePosition() {
 }
 
 function jump(id) {
-  if (!id || !game.nodes[id] || id === game.current || !sessionActive()) return;
+  if (batch || !id || !game.nodes[id] || id === game.current || !sessionActive()) return;
   game.current = id;
   let child = node();
   while (child.parent) {
@@ -377,7 +382,7 @@ function render() {
 }
 
 function removeVariation(id) {
-  if (!sessionActive() || id === "root" || !window.confirm("この指し手と、その先の変化を削除しますか？")) return;
+  if (batch || !sessionActive() || id === "root" || !window.confirm("この指し手と、その先の変化を削除しますか？")) return;
   const parent = game.nodes[game.nodes[id].parent];
   parent.children = parent.children.filter(child => child !== id);
   if (game.preferred[parent.id] === id) delete game.preferred[parent.id];
@@ -469,6 +474,8 @@ async function runAnalysis() {
   prepared();
   const target = generation, analyzingAll = batch, data = game;
   const plan = analyzingAll ? currentLine(game) : [game.current];
+  const count = Number($("multipvSel").value);
+  const milliseconds = analyzingAll ? Math.round(batchSeconds * 1000) : 3000;
   let failed = false;
   try {
     for (const [index, id] of plan.entries()) {
@@ -480,7 +487,7 @@ async function runAnalysis() {
       }
       if (id === game.current || analyzingAll) renderAnalysis();
       const scores = new Map();
-      await engine.search(positionCommand(data, id), Number($("multipvSel").value), analyzingAll ? batchSeconds * 1000 : 3000, info => {
+      await engine.search(positionCommand(data, id), count, milliseconds, info => {
         if (target !== generation) return;
         scores.set(info.index, info);
         data.evals[id] = [...scores.values()].sort((a, b) => a.index - b.index);
@@ -489,8 +496,12 @@ async function runAnalysis() {
       });
     }
     if (target === generation) {
-      if (analyzingAll) toast("全解析が完了しました。");
-      syncWorkspace();
+      try {
+        await checkpointWorkspace();
+        if (analyzingAll && target === generation) toast("全解析が完了しました。");
+      } catch (error) {
+        toast("解析結果の同期に失敗しました。 " + error.message);
+      }
     }
   } catch (error) {
     if (target !== generation && !enabled && !batch) return;
@@ -785,7 +796,12 @@ function wire() {
   showMultiPv();
   $("analyzeAllBtn").onclick = () => {
     if (batch) { stopAnalysis("全解析を中止しました。"); return; }
-    if (enabled) stopAnalysis();
+    if (!engine) {
+      toast("全解析を使うには、先に評価関数をダウンロードしてください。");
+      $("modelDownload").focus();
+      return;
+    }
+    if (enabled) pauseAnalysis();
     batch = true;
     enabled = false;
     generation++;
@@ -826,7 +842,9 @@ function wire() {
     if (document.hidden) background();
     else validateSession().then(() => syncWorkspace()).catch(() => {});
   });
-  window.addEventListener("blur", background);
+  window.addEventListener("blur", () => {
+    if (!batch) background();
+  });
   window.addEventListener("pagehide", background);
   window.addEventListener("online", syncWorkspace);
   setupInstallSuggestion(() => dialogs.isDialogOpen() || Boolean(document.querySelector("dialog[open], .kifu-open")));

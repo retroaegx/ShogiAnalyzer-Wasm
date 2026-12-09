@@ -34,7 +34,8 @@ export function setupInstallSuggestion(isDialogOpen) {
   if (standalone || !window.isSecureContext) return;
 
   const help = helpForBrowser();
-  const phone = window.matchMedia("(pointer: coarse) and (max-width: 900px)").matches;
+  // Chromium reports eligibility through beforeinstallprompt, including whether it is installed.
+  const browserReportsInstallability = /Chrome\//.test(navigator.userAgent) && !/iPhone|iPad|iPod/.test(navigator.userAgent);
   let saved;
   try { saved = localStorage.getItem(STORAGE_KEY); } catch {}
   let dismissed = saved === "never" || Number(saved) > Date.now();
@@ -52,8 +53,8 @@ export function setupInstallSuggestion(isDialogOpen) {
   }
   function suggest() {
     timer = 0;
-    if (installed || dismissed || !phone) return;
-    if (isDialogOpen()) timer = setTimeout(suggest, 3000);
+    if (installed || dismissed || (!pendingPrompt && browserReportsInstallability)) return;
+    if (isDialogOpen() || document.hidden) timer = setTimeout(suggest, 3000);
     else show();
   }
   update = () => {
@@ -62,7 +63,7 @@ export function setupInstallSuggestion(isDialogOpen) {
     go.hidden = installed || !pendingPrompt;
     if (!available) hide();
     else if (!card.hidden) show();
-    else if (phone && !dismissed && !timer) timer = setTimeout(suggest, 6000);
+    else if ((pendingPrompt || !browserReportsInstallability) && !dismissed && !timer) timer = setTimeout(suggest, 6000);
   };
   $("installBtn").onclick = show;
   $("installLater").onclick = () => dismiss(String(Date.now() + TWO_WEEKS));

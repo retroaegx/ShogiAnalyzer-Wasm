@@ -20,17 +20,26 @@ export async function downloadModel() {
 }
 
 export function parseInfo(line) {
-  const match = line.match(/^info(?=.*\bdepth (\d+))(?=.*\bscore (cp|mate) ([+-]?\d+|[+-])(?: |$))(?=.*\bpv (.+)$)/);
+  const pvAt = line.indexOf(" pv ");
+  const fields = pvAt < 0 ? line : line.slice(0, pvAt);
+  const match = fields.match(/^info depth (\d+).*\bscore (cp|mate) ([+-]?\d+|[+-])(?: |$)/);
   if (!match) return null;
-  const [, depth, type, value, pv] = match;
-  const index = Number(line.match(/\bmultipv (\d+)/)?.[1] || 1);
+  const [, depth, type, value] = match;
+  // A mated position reports "info depth 0 score mate 0" without a PV.
+  if (pvAt < 0 && type !== "mate") return null;
+  const index = Number(fields.match(/\bmultipv (\d+)/)?.[1] || 1);
   const metrics = {};
-  for (const [, name, raw] of line.slice(0, line.lastIndexOf(" pv ")).matchAll(/\b(seldepth|nodes|nps|time) (\d+)(?= |$)/g)) {
+  for (const [, name, raw] of fields.matchAll(/\b(seldepth|nodes|nps|time) (\d+)(?= |$)/g)) {
     const metric = Number(raw);
     if (Number.isSafeInteger(metric)) metrics[name] = metric;
   }
-  return { ...metrics, index, depth: Number(depth), type, value: Number(value) || (value === "-" ? -999 : value === "+" ? 999 : 0),
-    pv: pv.trim().split(/ +/) };
+  const pv = [];
+  for (const move of (pvAt < 0 ? "" : line.slice(pvAt + 4).trim()).split(/ +/)) {
+    // Stop at the engine's terminal marker (e.g. resign, win, repetition).
+    if (!/^(?:[1-9][a-i][1-9][a-i]\+?|[RBGSNLP]\*[1-9][a-i])$/.test(move)) break;
+    pv.push(move);
+  }
+  return { ...metrics, index, depth: Number(depth), type, value: Number(value) || (value === "-" ? -999 : value === "+" ? 999 : 0), pv };
 }
 
 export class UsiEngine {
