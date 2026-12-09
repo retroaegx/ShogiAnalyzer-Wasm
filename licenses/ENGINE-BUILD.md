@@ -11,11 +11,15 @@
 mkdir -p output
 cp scripts/usi-worker.js output/
 git -C source apply ../scripts/browser-workers.patch
+git -C source apply ../scripts/browser-single-thread.patch
 cd source/source
-make -j4 normal COMPILER=em++ PYTHON=python3 TARGET_CPU=WASM \
-  YANEURAOU_EDITION=YANEURAOU_ENGINE_SFNN_ka2_2048_8_64_progress8 \
-  EVAL_EMBEDDING=OFF EM_INITIAL_MEMORY_SIZE=67108864 \
-  TARGET=../../output/yaneuraou.js
+for mode in single threaded; do
+  if [ "$mode" = single ]; then name=yaneuraou-single; single=1; else name=yaneuraou; single=0; fi
+  make -j4 normal COMPILER=em++ PYTHON=python3 TARGET_CPU=WASM \
+    YANEURAOU_EDITION=YANEURAOU_ENGINE_SFNN_ka2_2048_8_64_progress8 \
+    EVAL_EMBEDDING=OFF EM_INITIAL_MEMORY_SIZE=67108864 WASM_SINGLE_THREAD="$single" \
+    OBJDIR="../../obj-$mode" TARGET="../../output/$name.js"
+done
 ```
 
 評価関数を実行時に配置するので、ビルドには評価関数ファイルは不要です。評価関数は別途MITライセンスで配布されています。

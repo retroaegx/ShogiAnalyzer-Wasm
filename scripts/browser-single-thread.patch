@@ -1,0 +1,165 @@
+diff --git a/source/Makefile b/source/Makefile
+--- a/source/Makefile
++++ b/source/Makefile
+@@ -255,12 +255,18 @@
+ 		CPPFLAGS += -DUSE_SSE42 -msse4.2
+ 		# Stockfish同様、WASMではRelaxedAtomicの軽量経路を使う。
+ 		# ただしポインター幅より大きな型などは、RelaxedAtomic側の判定でatomicを維持する。
+-		CPPFLAGS += -pthread -DUSE_SLOPPY_ATOMICS
++		ifeq ($(WASM_SINGLE_THREAD),1)
++			CPPFLAGS += -DSHOGI_WASM_SINGLE_THREAD
++		else
++			CPPFLAGS += -pthread -DUSE_SLOPPY_ATOMICS
++		endif
+ 		CPPFLAGS += -s STRICT=1
+ 		LDFLAGS += --pre-js wasm_pre.js
+ 		# LDFLAGS += --preload-file eval/nn.bin
+ 		LDFLAGS += -s MODULARIZE=1 -s EXPORT_NAME="$(EM_EXPORT_NAME)" -s ENVIRONMENT=web,worker,node
+-		LDFLAGS += -s PTHREAD_POOL_SIZE=4
++		ifneq ($(WASM_SINGLE_THREAD),1)
++			LDFLAGS += -s PTHREAD_POOL_SIZE=4
++		endif
+ 		# -s PTHREAD_POOL_SIZE_STRICT=32
+ 		LDFLAGS += -s FILESYSTEM=1 -s EXIT_RUNTIME=0 -s "EXPORTED_RUNTIME_METHODS=['FS','ccall']"
+ 		LDFLAGS += -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=$(EM_INITIAL_MEMORY_SIZE) -s MAXIMUM_MEMORY=4294967296
+@@ -316,7 +322,9 @@
+ # CPPFLAGS  += -g3 -ggdb
+
+ CPPFLAGS += -DNO_EXCEPTIONS
++ifneq ($(WASM_SINGLE_THREAD),1)
+ LDFLAGS += -lpthread
++endif
+ LDFLAGS += -v
+
+ OBJDIR   = ../obj
+diff --git a/source/thread.cpp b/source/thread.cpp
+--- a/source/thread.cpp
++++ b/source/thread.cpp
+@@ -46,15 +46,19 @@
+                OptionalThreadToNumaNodeBinder         binder) :
+     idx(n),
+     idxInNuma(numaN),
+-    totalNuma(totalNumaCount),
+-    stdThread(
+-      create_native_thread(NativeThreadOptions{}.setLargeStack(true), &Thread::idle_loop, this)) {
+-
++    totalNuma(totalNumaCount)
++#if !defined(SHOGI_WASM_SINGLE_THREAD)
++    , stdThread(
++      create_native_thread(NativeThreadOptions{}.setLargeStack(true), &Thread::idle_loop, this))
++#endif
++{
++#if !defined(SHOGI_WASM_SINGLE_THREAD)
+     if (!stdThread.joinable())
+     {
+         std::cerr << "Failed to create search thread\n";
+         std::exit(EXIT_FAILURE);
+     }
++#endif
+
+ #if !STOCKFISH
+ #if defined(__EMSCRIPTEN__)
+@@ -103,6 +107,7 @@
+ // スレッドはすでに待機状態にある必要があります。
+
+ Thread::~Thread() {
++#if !defined(SHOGI_WASM_SINGLE_THREAD)
+
+     // 探索またはカスタムジョブが未完了の間はスレッドオブジェクトを解体しない。
+     assert(!searching);
+@@ -111,6 +116,7 @@
+     exit = true;
+     start_searching();
+     stdThread.join();
++#endif
+ }
+
+ // Wakes up the thread that will start the search
+@@ -133,15 +139,19 @@
+ // 条件変数でブロックし、探索またはカスタムジョブの完了を待つ。
+
+ void Thread::wait_for_search_finished() {
+-
++#if !defined(SHOGI_WASM_SINGLE_THREAD)
+     std::unique_lock<std::mutex> lk(mutex);
+     cv.wait(lk, [&] { return !searching; });
++#endif
+ }
+
+ // Launching a function in the thread
+ // スレッド内で関数を実行します
+
+ void Thread::run_custom_job(std::function<void()> f) {
++#if defined(SHOGI_WASM_SINGLE_THREAD)
++    f();
++#else
+     {
+         std::unique_lock<std::mutex> lk(mutex);
+         cv.wait(lk, [&] { return !searching; });
+@@ -149,6 +159,7 @@
+         searching = true;
+     }
+     cv.notify_one();
++#endif
+ }
+
+ void Thread::ensure_network_replicated() {
+@@ -225,7 +236,11 @@
+         boundThreadToNumaNode.clear();
+     }
+
++#if defined(SHOGI_WASM_SINGLE_THREAD)
++    const usize requested = 1;
++#else
+     const usize requested = sharedState.options["Threads"];
++#endif
+
+     if (requested > 0)  // create new thread(s)
+     {
+diff --git a/source/wasm_pre.js b/source/wasm_pre.js
+--- a/source/wasm_pre.js
++++ b/source/wasm_pre.js
+@@ -23,7 +23,7 @@
+
+   Module["terminate"] = function () {
+     quit = true;
+-    PThread.terminateAllThreads();
++    if (typeof PThread !== "undefined") PThread.terminateAllThreads();
+   };
+
+   // Command queue
+diff --git a/source/engine.cpp b/source/engine.cpp
+--- a/source/engine.cpp
++++ b/source/engine.cpp
+@@ -837,7 +837,9 @@
+     // このあと重い処理を行うのでスレッドの起動が遅延する可能性があるから、先にスレッドを生成して、そのスレッドが起動したことを
+     // 確認してから処理を行う。
+
++#if !defined(SHOGI_WASM_SINGLE_THREAD)
+     KeepAliveThread keep_alive;
++#endif
+
+     // --- Keep Alive的な処理ここまで ---
+
+diff --git a/source/numa.h b/source/numa.h
+--- a/source/numa.h
++++ b/source/numa.h
+@@ -1194,6 +1194,10 @@
+
+     template<typename FuncT>
+     void execute_on_numa_node(NumaIndex n, FuncT&& f) const {
++#if defined(SHOGI_WASM_SINGLE_THREAD)
++        (void)n;
++        std::forward<FuncT>(f)();
++#else
+         NativeThread th = create_native_thread(NativeThreadOptions{}, [this, &f, n]() {
+             bind_current_thread_to_numa_node(n);
+             std::forward<FuncT>(f)();
+@@ -1206,6 +1210,7 @@
+         }
+
+         th.join();
++#endif
+     }
+
+     std::vector<std::set<CpuIndex>> nodes;

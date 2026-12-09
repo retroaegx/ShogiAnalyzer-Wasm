@@ -83,18 +83,22 @@ class GoogleLoginTests(TestCase):
         self.assertEqual(headers["strict-transport-security"], "max-age=31536000")
         self.assertEqual(headers["x-frame-options"], "DENY")
         self.assertIn("frame-ancestors 'none'", headers["content-security-policy"])
-        self.assertEqual(headers["cache-control"], "no-store")
+        self.assertEqual(headers["cache-control"], "no-store, no-transform")
 
     def test_only_engine_build_inputs_are_public(self):
         with TemporaryDirectory() as folder:
             runtime = Path(folder)
             (runtime / "yaneuraou.wasm").write_bytes(b"wasm")
+            (runtime / "yaneuraou-single.wasm").write_bytes(b"single")
             (runtime / "source.tar.gz").write_bytes(b"source")
             (runtime / "private.txt").write_text("private")
             with patch("app.main.RUNTIME", runtime):
                 self.assertEqual(self.client.get("/engine/yaneuraou.wasm").status_code, 401)
+                self.assertEqual(self.client.get("/engine/yaneuraou-single.wasm").status_code, 401)
                 self.assertEqual(self.client.get("/engine/source.tar.gz").status_code, 200)
                 self.assertEqual(self.client.get("/engine/private.txt").status_code, 404)
                 self.client.cookies.set(SESSION, self.auth.seal("session", {"account": "a"}, SESSION_AGE))
+                self.assertTrue(self.client.get("/api/session").json()["singleThreadReady"])
+                self.assertEqual(self.client.get("/engine/yaneuraou-single.wasm").content, b"single")
                 self.assertEqual(self.client.get("/engine/yaneuraou.wasm").headers["cache-control"],
                                  "private, no-store")

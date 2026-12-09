@@ -45,7 +45,7 @@ def main():
     print(public + "/auth/callback")
     print("保存先: " + str(CONFIG))
     runtime = CONFIG.parent.parent / ".runtime"
-    if not (runtime / "source.tar.gz").is_file() or not (runtime / "yaneuraou.wasm").is_file():
+    if not all((runtime / name).is_file() for name in ("source.tar.gz", "yaneuraou.wasm", "yaneuraou-single.wasm")):
         print("やねうら王のソースを取得し、この環境でブラウザ用にコンパイルします。", flush=True)
         install_engine()
 

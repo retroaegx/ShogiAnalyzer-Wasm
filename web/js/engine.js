@@ -29,8 +29,16 @@ export function parseInfo(line) {
 }
 
 export class UsiEngine {
-  constructor() {
-    this.worker = new Worker("/engine/usi-worker.js");
+  constructor({ singleThread = false } = {}) {
+    this.singleThread = singleThread;
+    this.files = null;
+    this.stopped = false;
+    this.createWorker();
+  }
+
+  createWorker() {
+    const mode = this.singleThread ? "single" : "threaded";
+    this.worker = new Worker("/engine/usi-worker.js?mode=" + mode);
     this.pending = null;
     this.searching = false;
     this.worker.onmessage = ({ data }) => {
@@ -68,8 +76,10 @@ export class UsiEngine {
   send(line) { this.worker.postMessage(line); }
 
   async ready(files) {
-    const transfer = Object.values(files);
-    await this.waitFor(() => this.worker.postMessage({ type: "load", files }, transfer),
+    if (this.singleThread && files) this.files = files;
+    const input = this.singleThread ? structuredClone(this.files) : files;
+    const transfer = Object.values(input);
+    await this.waitFor(() => this.worker.postMessage({ type: "load", files: input }, transfer),
       data => data.type === "ready", 45000);
     await this.waitFor(() => this.send("usi"), line => line === "usiok", 12000);
     this.send("setoption name EvalDir value /eval");
@@ -81,6 +91,14 @@ export class UsiEngine {
   }
 
   async search(position, count, milliseconds, onInfo) {
+    this.stopped = false;
+    if (!this.worker) {
+      this.createWorker();
+      try { await this.ready(); } catch (error) {
+        if (this.stopped) return;
+        throw error;
+      }
+    }
     this.send(`setoption name MultiPV value ${count}`);
     this.send(position);
     this.searching = true;
@@ -91,13 +109,21 @@ export class UsiEngine {
           const info = typeof line === "string" ? parseInfo(line) : null;
           if (info) onInfo(info);
         });
+    } catch (error) {
+      if (!this.stopped) throw error;
     } finally { this.searching = false; }
   }
 
-  stop() { if (this.searching) this.send("stop"); }
+  stop() {
+    if (this.singleThread && (this.searching || this.pending)) {
+      this.stopped = true;
+      this.close();
+    } else if (this.searching) this.send("stop");
+  }
 
   close() {
     this.pending?.reject(new Error("エンジンを終了しました。"));
-    this.worker.terminate();
+    this.worker?.terminate();
+    this.worker = null;
   }
 }

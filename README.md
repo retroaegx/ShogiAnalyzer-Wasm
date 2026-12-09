@@ -43,7 +43,7 @@ python3 -m venv .venv
 
 初回の `setup.py` がやねうら王の固定リビジョンを公式GitHubから取得し、つようら王11micro対応のWasmをビルドします。評価関数は同じリポジトリの [model-downloadsブランチ](https://github.com/retroaegx/ShogiAnalyzer-Wasm/tree/model-downloads) で管理します。セットアップを中断した場合は再実行できます。エンジンだけを入れ直す場合は、Linux・macOSまたはWSLで `bash scripts/install-engine.sh` を実行します。初回のSDK取得は数百MBになる場合があります。これは運営者側のビルド用で、利用者のブラウザに配信するエンジンは約1.1MBです。
 
-公開環境ではHTTPSのリバースプロキシを `serve.py` に接続します。プロキシは公開URLのホスト名を `Host` ヘッダーに渡してください。解析画面の `Cross-Origin-Opener-Policy` と `Cross-Origin-Embedder-Policy` は、スレッドを持つWasmを使うため保持してください。OAuthコールバックの認可コードを残さないよう、前段のプロキシやAPMでも認証URLのクエリ・Cookie・レスポンスの記録を無効にしてください。外部公開する際は、前段でも接続・認証リクエストの頻度とタイムアウトを制限し、データ保存先の空き容量を監視してください。
+公開環境ではHTTPSのリバースプロキシを `serve.py` に接続します。プロキシは公開URLのホスト名を `Host` ヘッダーに渡してください。解析画面の `Cross-Origin-Opener-Policy` と `Cross-Origin-Embedder-Policy` は、スレッド対応のWasmを使うため保持してください。共有メモリを利用できないブラウザでは、同じ評価関数を使うシングルスレッド版を選びます。旧版から更新した場合は、`bash scripts/install-engine.sh` で両方をビルドし直してください。OAuthコールバックの認可コードを残さないよう、前段のプロキシやAPMでも認証URLのクエリ・Cookie・レスポンスの記録を無効にしてください。外部公開する際は、前段でも接続・認証リクエストの頻度とタイムアウトを制限し、データ保存先の空き容量を監視してください。
 
 実行アカウントだけが `instance/` を読み取れるようにします。`instance/config.json` にはOAuthシークレットと署名鍵があり、`instance/records.sqlite3` には棋譜・解析結果が入ります。バックアップ時は、サーバーを停止して両方を保存するか、SQLiteのバックアップ機能でDBを取得してください。署名鍵を変更すると既存の棋譜を照合できなくなります。
 

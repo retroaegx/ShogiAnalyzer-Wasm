@@ -1,6 +1,6 @@
 import { HAND_ORDER, PIECE_JA, canPromote, legalDrops, legalMovesFrom, moveTarget, mustPromote } from "./shogi.js";
 import { buildUsiDrop, buildUsiMove } from "./vendor/usi.js";
-import { createBoardLayout } from "./board-layout.js";
+import { createBoardLayout } from "./board-layout.js?v=engine-compat";
 import { createBoardOverlay } from "./board-overlay.js";
 
 export function createBoard(getPosition, chooseMove, choosePromotion) {
@@ -23,7 +23,7 @@ export function createBoard(getPosition, chooseMove, choosePromotion) {
   let last;
   let specs = [];
   let geometry, pieces;
-  let showCoords = true, showLegal = true;
+  let coordinates = "overlay", showLegal = true, showLast = true;
   let choosing = false;
   let drag, suppressClick = false;
 
@@ -77,7 +77,8 @@ export function createBoard(getPosition, chooseMove, choosePromotion) {
         return label;
       }));
     }
-    frame.classList.toggle("no-coords", !showCoords);
+    frame.classList.toggle("no-coords", coordinates === "off");
+    frame.classList.toggle("coords-overlay", coordinates === "overlay");
   }
 
   function indicator(className) {
@@ -121,8 +122,8 @@ export function createBoard(getPosition, chooseMove, choosePromotion) {
       if (piece) elements.push(pieceImage(piece.piece, piece.owner, true));
       button.className = "sq";
       button.classList.toggle("sel", selection?.r === row && selection?.c === col);
-      button.classList.toggle("last-to", last?.row === row && last?.col === col);
-      if (last?.fromRow === row && last?.fromCol === col) elements.push(indicator("ind-from"));
+      button.classList.toggle("last-to", showLast && last?.row === row && last?.col === col);
+      if (showLast && last?.fromRow === row && last?.fromCol === col) elements.push(indicator("ind-from"));
       if (showLegal && selection?.targets.some(to => to.row === row && to.col === col)) elements.push(indicator("ind-move"));
       button.replaceChildren(...elements);
       button.dataset.square = String(i);
@@ -201,8 +202,10 @@ export function createBoard(getPosition, chooseMove, choosePromotion) {
     async theme(background, pieceSet, options) {
       const reloadBoard = els.boardBg.getAttribute("src") !== background.background;
       pieces = pieceSet.pieces;
-      showCoords = options.showCoords;
+      coordinates = options.coords;
+      layout.setCoordinateMode(coordinates);
       showLegal = options.showLegal;
+      showLast = options.showLast;
       renderCoordinates();
       if (reloadBoard) await layout.loadTheme(background);
       else layout.layout();

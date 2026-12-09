@@ -3,6 +3,7 @@ const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
 export function createBoardLayout(els, onLayout) {
   const state = {};
+  let coordinateMode = "overlay";
   let themeRequest = 0;
 
   async function loadTheme(theme) {
@@ -83,7 +84,7 @@ export function createBoardLayout(els, onLayout) {
     const coordMin = mobile ? 11 : 14;
     const coordMax = mobile ? 16 : 26;
     // only "outside" reserves a band next to the board; "overlay" draws on the board frame
-    const coordsOutside = false;
+    const coordsOutside = coordinateMode === "outside";
     const coordK = coordsOutside ? cellPerBs * coordRatio : 0;
 
     let bs;
@@ -191,5 +192,5 @@ export function createBoardLayout(els, onLayout) {
     els.board.style.height = `${Math.round(g.natH * scale)}px`;
     onLayout(state.geom);
   }
-  return { loadTheme, layout: layoutBoard };
+  return { loadTheme, layout: layoutBoard, setCoordinateMode(value) { coordinateMode = value; } };
 }

@@ -1,12 +1,14 @@
 import { openStore } from "./browser-store.js";
-import { createBoard } from "./board.js";
-import { UsiEngine, MODEL, downloadModel } from "./engine.js";
+import { createBoard } from "./board.js?v=engine-compat";
+import { UsiEngine, MODEL, downloadModel } from "./engine.js?v=engine-compat";
 import { appendMove, currentLine, exportGame, importGame, newGame, positionCommand } from "./game.js";
 import { kifMove, kifPv, moveTarget } from "./shogi.js";
 import { DEFAULT_START_SFEN, parseSfen } from "./vendor/sfen.js";
 import { recordApi } from "./record-api.js";
 import { openWorkspace } from "./workspace.js";
-import { displaySettings } from "./display-settings.js";
+import { displaySettings } from "./display-settings.js?v=engine-compat";
+import { createDialogs } from "./dialogs.js";
+import { wireShareDialog } from "./share_dialog.js";
 import { HANDICAPS } from "./handicaps.js";
 
 const $ = id => document.getElementById(id);
@@ -167,7 +169,7 @@ function overlaySpecs(lines) {
   const nextId = game.preferred[game.current] ?? current.children[0];
   const specs = options.showNext ? current.children.map(id => {
     const next = id === nextId;
-    return [game.nodes[id].move, next ? "next" : "branch", next ? 1 : .7, next ? "指し手" : "分岐", null, false];
+    return [game.nodes[id].move, next ? "next" : "branch", next ? 1 : .7, options.showLabels ? (next ? "指し手" : "分岐") : "", null, false];
   }) : [];
   const next = specs.find(spec => spec[1] === "next");
   const seen = new Set();
@@ -183,7 +185,7 @@ function overlaySpecs(lines) {
       next[5] = true;
     }
     specs.push([move, index === 0 ? "best" : "best sub", index === 0 || duplicate ? 1 : .6,
-      duplicate ? `指・候${seen.size}` : index === 0 ? "候補手" : `候補${seen.size}`, score, duplicate]);
+      options.showLabels ? (duplicate ? `指・候${seen.size}` : index === 0 ? "候補手" : `候補${seen.size}`) : "", score, duplicate]);
   });
   return specs;
 }
@@ -469,16 +471,26 @@ async function initEngine(download) {
   try {
     let files = await store.getModel(MODEL);
     if (!files && !download) return;
-    if (!window.crossOriginIsolated) throw new Error("エンジンを使うにはHTTPSとCOOP・COEPヘッダーが必要です。");
     if (!files) {
       $("engineStatus").textContent = "GitHubから評価関数を取得しています…";
       files = await downloadModel();
       await store.saveModel(MODEL, files);
     }
+    const singleThread = !window.crossOriginIsolated || typeof SharedArrayBuffer === "undefined";
+    if (singleThread && !session.singleThreadReady) throw new Error("評価関数は保存済みです。このブラウザ用のエンジンを利用できません。");
     $("engineStatus").textContent = "エンジンを準備しています…";
-    engine = new UsiEngine();
-    await engine.ready(files);
-    $("engineStatus").textContent = "つようら王11micro · ブラウザ内で解析";
+    engine = new UsiEngine({ singleThread });
+    try {
+      await engine.ready(files);
+    } catch (error) {
+      if (singleThread || !session?.singleThreadReady) throw error;
+      engine.close();
+      files = await store.getModel(MODEL);
+      if (!files) throw error;
+      engine = new UsiEngine({ singleThread: true });
+      await engine.ready(files);
+    }
+    $("engineStatus").textContent = "つようら王11micro";
   } catch (error) {
     engine?.close();
     engine = null;
@@ -554,38 +566,19 @@ function wire() {
   for (const item of $("menuDialog").querySelectorAll("[data-action]")) {
     item.onclick = () => { $("menuDialog").close(); $(item.dataset.action).click(); };
   }
-  $("settingsBtn").onclick = () => $("settingsDialog").showModal();
+  const dialogs = createDialogs({ dialogHost: $("dialogHost") }, element);
+  $("settingsBtn").onclick = () => dialogs.showDialog($("dlgSettings"));
   $("licenseBtn").onclick = () => { location.href = "/license"; };
   $("engineSettingsBtn").onclick = () => $("modelDialog").showModal();
-  let sharedImage, sharedUrl;
-  $("shareBtn").onclick = async () => {
-    if (!sessionActive()) return;
-    try {
-      sharedImage = await board.captureImage();
-      if (!sharedImage) throw new Error("局面の画像を作成できませんでした。");
-      sharedUrl = URL.createObjectURL(sharedImage);
-      $("shareImage").src = sharedUrl;
-      $("shareCopy").hidden = !navigator.clipboard?.write || typeof ClipboardItem === "undefined";
-      $("shareNative").hidden = !navigator.canShare?.({ files: [new File([sharedImage], "shogi.png", { type: "image/png" })] });
-      $("shareDialog").showModal();
-    } catch (error) { toast(error.message); }
-  };
-  $("shareDialog").onclose = () => {
-    $("shareImage").removeAttribute("src");
-    URL.revokeObjectURL(sharedUrl);
-  };
-  $("shareSave").onclick = () => download(sharedUrl, "shogi.png");
-  $("shareCopy").onclick = async () => {
-    try {
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": sharedImage })]);
-      toast("局面の画像をコピーしました。");
-    } catch { toast("局面の画像をコピーできませんでした。"); }
-  };
-  $("shareNative").onclick = async () => {
-    try {
-      await navigator.share({ files: [new File([sharedImage], "shogi.png", { type: "image/png" })] });
-    } catch (error) { if (error.name !== "AbortError") toast("局面の画像を共有できませんでした。"); }
-  };
+  wireShareDialog({
+    els: Object.fromEntries(["shareBtn", "dlgShare", "shareImg", "shareStatus", "shareText", "shareNative", "shareCopy",
+      "shareNote", "shareSave", "shareX", "shareBsky"].map(id => [id, $(id)])),
+    getPayload: () => sessionActive() ? { title: game.title,
+      eval: linesFor(game.current)[0] ? scoreText(linesFor(game.current)[0], node().sfen) : "" } : null,
+    renderImage: () => board.captureImage(),
+    showDialog: dialogs.showDialog,
+    toast: (_, message) => toast(message),
+  });
   $("batchSeconds").value = batchSeconds;
   $("batchSeconds").onchange = () => {
     batchSeconds = Math.min(120, Math.max(.5, Number($("batchSeconds").value) || 3));
@@ -735,13 +728,13 @@ function wire() {
     } catch (error) { toast(error.message); }
   };
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape") { openLoadMenu(false); setDrawer(false); }
+    if (event.key === "Escape") { openLoadMenu(false); setDrawer(false); dialogs.closeDialog(null); }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
       event.preventDefault();
       saveRecord();
       return;
     }
-    if (event.target.matches("textarea,input,select,button") || document.querySelector("dialog[open]")) return;
+    if (event.target.matches("textarea,input,select,button") || (document.querySelector("dialog[open]") || dialogs.isDialogOpen())) return;
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") byPly(event.key === "ArrowLeft" ? -1 : 1);
     if (event.key === "Home") { event.preventDefault(); $("btnStart").click(); }
     if (event.key === "End") { event.preventDefault(); $("btnEnd").click(); }

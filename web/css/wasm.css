@@ -21,7 +21,6 @@
 .wasm-dialog button { padding: 6px 12px; }
 .wasm-dialog button.primary { color: var(--accent-ink); background: var(--accent); }
 #titleDialog input { flex: 1 1 100%; }
-.wasm-share-image { display: block; max-width: 100%; max-height: 60dvh; margin: auto; }
 #library { list-style: none; padding: 0; }
 #library li { display: flex; gap: 8px; margin: .4rem 0; }
 #library button:first-child { flex: 1; text-align: left; }

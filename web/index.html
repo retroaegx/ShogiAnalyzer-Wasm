@@ -9,7 +9,7 @@
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/app.css?v=2">
-  <script type="module" src="/wasm-ui/app-web.js"></script>
+  <script type="module" src="/wasm-ui/app-web.js?v=engine-compat"></script>
 </head>
 <body>
   <div id="app" class="app" hidden>
@@ -23,10 +23,6 @@
       <div class="title-field">
         <button id="titleEditBtn" class="title-edit" type="button" title="棋譜名を変更" aria-label="棋譜名を変更"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-edit"/></svg></button>
         <span id="titleLabel" class="title-label">無題の棋譜</span>
-      </div>
-
-      <div class="status-group">
-        <span id="engineBadge" class="status engine" data-state="idle" title=""><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-cpu"/></svg><span class="status-text">ブラウザ内で解析</span></span>
       </div>
 
       <nav class="actions" aria-label="棋譜操作">
@@ -203,17 +199,6 @@
     <h2>棋譜名を変更</h2>
     <form method="dialog"><input id="title" class="field" aria-label="棋譜名" maxlength="200" required><button value="cancel" formnovalidate>キャンセル</button><button value="apply" class="primary">変更</button></form>
   </dialog>
-  <dialog class="wasm-dialog" id="settingsDialog">
-    <h2>表示設定</h2>
-    <label>テーマ <select id="uiTheme" class="field"></select></label>
-    <label>盤 <select id="boardTheme" class="field"></select></label>
-    <label>駒 <select id="pieceTheme" class="field"></select></label>
-    <label><input id="showCoords" type="checkbox" checked> 盤の座標</label>
-    <label><input id="showLegal" type="checkbox" checked> 移動先</label>
-    <label><input id="showNext" type="checkbox" checked> 指し手・分岐の矢印</label>
-    <label><input id="showCandidates" type="checkbox" checked> 候補手の矢印</label>
-    <form method="dialog"><button>閉じる</button></form>
-  </dialog>
   <dialog class="wasm-dialog" id="modelDialog">
     <h2>エンジン設定</h2>
     <label>全解析の1局面あたりの秒数 <input id="batchSeconds" class="field" type="number" min="0.5" max="120" step="0.5"></label>
@@ -242,16 +227,48 @@
     </div>
     <form method="dialog"><button>閉じる</button></form>
   </dialog>
-  <dialog class="wasm-dialog" id="shareDialog">
-    <h2>局面を共有</h2>
-    <img id="shareImage" class="wasm-share-image" alt="表示中の局面">
-    <form method="dialog">
-      <button>閉じる</button>
-      <button id="shareCopy" type="button">画像をコピー</button>
-      <button id="shareSave" type="button">画像を保存</button>
-      <button id="shareNative" type="button" hidden>共有</button>
-    </form>
-  </dialog>
+  <div id="dialogHost" class="dialog-host" hidden>
+    <div class="dialog-backdrop" data-close></div>
+    <div class="dialog" id="dlgShare" role="dialog" aria-modal="true" aria-labelledby="dlgShareTitle" hidden>
+      <header class="dialog-head"><h3 id="dlgShareTitle">局面を共有</h3><button class="icon-btn" type="button" data-close aria-label="閉じる"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-close"/></svg></button></header>
+      <div class="dialog-body">
+        <div class="share-preview"><img id="shareImg" alt="投稿する局面の画像" hidden><span id="shareStatus" class="muted"></span></div>
+        <textarea id="shareText" class="field" rows="2" aria-label="投稿する文"></textarea>
+        <p id="shareNote" class="share-note" hidden></p>
+      </div>
+      <footer class="dialog-foot share-foot">
+        <button class="btn" type="button" id="shareSave">画像を保存</button>
+        <button class="btn" type="button" id="shareCopy" hidden>画像をコピー</button>
+        <button class="btn" type="button" id="shareNative" hidden>共有…</button>
+        <button class="btn primary" type="button" id="shareX">X に投稿</button>
+        <button class="btn primary" type="button" id="shareBsky">Bluesky に投稿</button>
+      </footer>
+    </div>
+
+    <div class="dialog wide" id="dlgSettings" role="dialog" aria-modal="true" aria-labelledby="dlgSettingsTitle" hidden>
+      <header class="dialog-head"><h3 id="dlgSettingsTitle">表示設定</h3><button class="icon-btn" type="button" data-close aria-label="閉じる"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-close"/></svg></button></header>
+      <div class="dialog-body">
+        <div class="set-title">テーマ</div>
+        <div class="theme-grid ui-themes" id="uiThemeChoices"></div>
+        <div class="set-title">盤</div>
+        <div class="theme-grid" id="bgChoices"></div>
+        <div class="set-title">駒</div>
+        <div class="theme-grid pieces" id="pieceChoices"></div>
+        <div class="set-title">表示</div>
+        <div class="opt-row">
+          <span>座標（筋・段の数字）</span>
+          <div class="seg" id="optCoordsSeg" role="radiogroup" aria-label="座標の表示">
+            <button type="button" data-v="overlay">盤の縁に重ねる</button><button type="button" data-v="outside">盤の外</button><button type="button" data-v="off">非表示</button>
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" id="optLegal" checked> 移動可能マスを表示</label>
+        <label class="check"><input type="checkbox" id="optLastMove" checked> 最後に指した手を強調 <span class="legend red"></span></label>
+        <label class="check"><input type="checkbox" id="optBestMove" checked> コンピュータの手（最善手 / 候補手）を表示 <span class="legend green"></span></label>
+        <label class="check"><input type="checkbox" id="optNextMove" checked> 棋譜の次の手 / 分岐を表示 <span class="legend orange"></span></label>
+        <label class="check"><input type="checkbox" id="optArrowLabels" checked> 矢印の横に「候補手」「指し手」などの文字を表示（OFF のときは候補手の評価値だけ）</label>
+      </div>
+    </div>
+  </div>
   <button id="kifuBackdrop" class="drawer-backdrop" type="button" aria-label="棋譜を閉じる" hidden></button>
   <div id="toast" class="toast-host" role="status" hidden></div>
 </body>

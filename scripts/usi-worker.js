@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 retroaegx
 // Standalone YaneuraOu worker. Commands across the worker boundary are USI text.
-importScripts("./yaneuraou.js");
+const singleThread = new URL(self.location.href).searchParams.get("mode") === "single";
+const engineScript = singleThread ? "yaneuraou-single.js" : "yaneuraou.js";
+importScripts("./" + engineScript);
 
 let engine;
 self.onmessage = async ({ data }) => {
@@ -13,7 +15,7 @@ self.onmessage = async ({ data }) => {
     if (data.type !== "load" || engine) return;
     engine = await YaneuraOu({
       locateFile: (name) => "/engine/" + name,
-      mainScriptUrlOrBlob: new URL("./yaneuraou.js", self.location.href).href,
+      mainScriptUrlOrBlob: new URL("./" + engineScript, self.location.href).href,
     });
     engine.addMessageListener((line) => self.postMessage(line));
     engine.FS.mkdir("/eval");

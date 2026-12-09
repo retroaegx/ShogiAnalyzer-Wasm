@@ -62,7 +62,7 @@ def create_app(config=None, records_path=RECORDS):
         if path in ("/engine/usi-worker.js", "/engine/yaneuraou.worker.js"):
             response.headers["Content-Security-Policy"] = ENGINE_CSP
         if path.startswith(("/auth/", "/api/")) or path in ("/", "/index.html", "/login"):
-            response.headers["Cache-Control"] = "no-store"
+            response.headers["Cache-Control"] = "no-store, no-transform"
         elif path.startswith(("/js/", "/wasm-ui/", "/css/")) or path in ("/app.css", "/style.css", "/manifest.webmanifest"):
             response.headers["Cache-Control"] = "no-cache"
         if path not in ("/login", "/healthz") and not path.startswith("/auth/"):
@@ -118,7 +118,8 @@ def create_app(config=None, records_path=RECORDS):
         if not current:
             return JSONResponse({"error": "sign_in_required"}, status_code=401)
         return {"account": current["account"], "expiresAt": current["exp"] * 1000,
-                "engineReady": (RUNTIME / "yaneuraou.wasm").is_file()}
+                "engineReady": (RUNTIME / "yaneuraou.wasm").is_file(),
+                "singleThreadReady": (RUNTIME / "yaneuraou-single.wasm").is_file()}
 
     @app.get("/")
     @app.get("/index.html")
@@ -141,6 +142,7 @@ def create_app(config=None, records_path=RECORDS):
     def engine(name: str, request: Request):
         types = {"yaneuraou.js": "application/javascript", "yaneuraou.worker.js": "application/javascript",
                  "usi-worker.js": "application/javascript", "yaneuraou.wasm": "application/wasm",
+                 "yaneuraou-single.js": "application/javascript", "yaneuraou-single.wasm": "application/wasm",
                  "COPYING": "text/plain", "source.tar.gz": "application/gzip"}
         if name not in types or not (RUNTIME / name).is_file():
             return PlainTextResponse("Not found", 404)
