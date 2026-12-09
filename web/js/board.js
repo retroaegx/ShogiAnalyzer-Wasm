@@ -1,6 +1,6 @@
 import { HAND_ORDER, PIECE_JA, canPromote, legalDrops, legalMovesFrom, moveTarget, mustPromote } from "./shogi.js";
 import { buildUsiDrop, buildUsiMove } from "./vendor/usi.js";
-import { createBoardLayout } from "./board-layout.js?v=engine-compat";
+import { createBoardLayout } from "./board-layout.js?v=ui-parity";
 import { createBoardOverlay } from "./board-overlay.js";
 
 export function createBoard(getPosition, chooseMove, choosePromotion) {
@@ -42,6 +42,17 @@ export function createBoard(getPosition, chooseMove, choosePromotion) {
     image.draggable = false;
     if (onBoard) image.className = upsideDown(owner) ? "piece gote" : "piece";
     return image;
+  }
+
+  function lastMovePiece(type, owner) {
+    const wrap = document.createElement("span");
+    wrap.className = upsideDown(owner) ? "piece-wrap gote" : "piece-wrap";
+    for (const layer of ["ripple", "outline"]) {
+      const image = pieceImage(type, owner);
+      image.className = layer;
+      wrap.append(image);
+    }
+    return wrap;
   }
 
   function tap(displayRow, displayCol) {
@@ -96,7 +107,7 @@ export function createBoard(getPosition, chooseMove, choosePromotion) {
     const context = canvas.getContext("2d");
     context.drawImage(els.boardBg, 0, 0, natW, natH);
     squares.forEach((square, index) => {
-      const piece = square.querySelector("img");
+      const piece = square.querySelector(".piece, .piece-wrap .outline");
       if (!piece?.naturalWidth) return;
       const row = Math.floor(index / 9), col = index % 9;
       const width = (xs[col + 1] - xs[col]) * .94;
@@ -105,7 +116,7 @@ export function createBoard(getPosition, chooseMove, choosePromotion) {
       const w = piece.naturalWidth * scale, h = piece.naturalHeight * scale;
       context.save();
       context.translate((xs[col + 1] + xs[col]) / 2, (ys[row + 1] + ys[row]) / 2);
-      if (piece.classList.contains("gote")) context.rotate(Math.PI);
+      if (piece.closest(".gote")) context.rotate(Math.PI);
       context.drawImage(piece, -w / 2, -h / 2, w, h);
       context.restore();
     });
@@ -119,10 +130,11 @@ export function createBoard(getPosition, chooseMove, choosePromotion) {
       const piece = p.board[row][col];
       button.setAttribute("aria-label", `${9 - col}${"一二三四五六七八九"[row]} ${piece ? PIECE_JA[piece.piece] : "空き"}`);
       const elements = [];
-      if (piece) elements.push(pieceImage(piece.piece, piece.owner, true));
+      const lastTo = showLast && last?.row === row && last?.col === col;
+      if (piece) elements.push(lastTo ? lastMovePiece(piece.piece, piece.owner) : pieceImage(piece.piece, piece.owner, true));
       button.className = "sq";
       button.classList.toggle("sel", selection?.r === row && selection?.c === col);
-      button.classList.toggle("last-to", showLast && last?.row === row && last?.col === col);
+      button.classList.toggle("last-to", lastTo);
       if (showLast && last?.fromRow === row && last?.fromCol === col) elements.push(indicator("ind-from"));
       if (showLegal && selection?.targets.some(to => to.row === row && to.col === col)) elements.push(indicator("ind-move"));
       button.replaceChildren(...elements);
@@ -161,6 +173,12 @@ export function createBoard(getPosition, chooseMove, choosePromotion) {
           if (!button.disabled && event.button === 0) startDrag(event, { drop: type, targets: legalDrops(p.board, type, side) });
         };
         hand.append(button);
+      }
+      if (!hand.children.length) {
+        const empty = document.createElement("div");
+        empty.className = "stand-empty";
+        empty.textContent = "なし";
+        hand.append(empty);
       }
     });
     drawOverlay(geometry, specs, p);

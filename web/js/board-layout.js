@@ -99,7 +99,8 @@ export function createBoardLayout(els, onLayout) {
       const ana = document.querySelector(".analysis-card");
       // short phones (iPhone SE…): one row less. The 解析 summary moves from under the move buttons
       // into the 候補手 row, where 候補手 becomes a pull-down.
-      const compact = window.innerHeight < 700;
+      // Account for browser chrome and narrow screens without collapsing the full layout early.
+      const compact = window.innerHeight < main.clientWidth * 1.17 + 195;
       root.classList.toggle("phone-compact", compact);
       placeMiniEval(compact);
       els.boardStage.classList.remove("stands-side");

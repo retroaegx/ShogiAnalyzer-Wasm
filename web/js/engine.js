@@ -24,7 +24,12 @@ export function parseInfo(line) {
   if (!match) return null;
   const [, depth, type, value, pv] = match;
   const index = Number(line.match(/\bmultipv (\d+)/)?.[1] || 1);
-  return { index, depth: Number(depth), type, value: Number(value) || (value === "-" ? -1 : value === "+" ? 1 : 0),
+  const metrics = {};
+  for (const [, name, raw] of line.slice(0, line.lastIndexOf(" pv ")).matchAll(/\b(seldepth|nodes|nps|time) (\d+)(?= |$)/g)) {
+    const metric = Number(raw);
+    if (Number.isSafeInteger(metric)) metrics[name] = metric;
+  }
+  return { ...metrics, index, depth: Number(depth), type, value: Number(value) || (value === "-" ? -999 : value === "+" ? 999 : 0),
     pv: pv.trim().split(/ +/) };
 }
 

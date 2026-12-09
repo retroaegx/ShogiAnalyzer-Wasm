@@ -29,7 +29,7 @@ test("USI imports reject impossible moves and excessive pieces", () => {
 
 test("multi-PV scores preserve rank, side-relative centipawns and mate scores", () => {
   assert.deepEqual(parseInfo("info depth 16 multipv 2 score cp -20 nodes 810 pv 7g7f 3c3d"),
-    { index: 2, depth: 16, type: "cp", value: -20, pv: ["7g7f", "3c3d"] });
+    { index: 2, depth: 16, type: "cp", value: -20, nodes: 810, pv: ["7g7f", "3c3d"] });
   assert.equal(parseInfo("info depth 10 score mate -4 pv 7g7f").value, -4);
   assert.equal(parseInfo("info string loading progress file"), null);
 });

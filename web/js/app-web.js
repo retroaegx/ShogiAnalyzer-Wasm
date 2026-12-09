@@ -1,20 +1,22 @@
 import { openStore } from "./browser-store.js";
-import { createBoard } from "./board.js?v=engine-compat";
-import { UsiEngine, MODEL, downloadModel } from "./engine.js?v=live-pv";
+import { createBoard } from "./board.js?v=ui-parity";
+import { UsiEngine, MODEL, downloadModel } from "./engine.js?v=ui-parity";
 import { appendMove, currentLine, exportGame, importGame, newGame, positionCommand } from "./game.js";
 import { kifMove, kifPv, moveTarget } from "./shogi.js";
 import { DEFAULT_START_SFEN, parseSfen } from "./vendor/sfen.js";
-import { recordApi } from "./record-api.js";
+import { recordApi, RecordConflict } from "./record-api.js";
 import { openWorkspace } from "./workspace.js";
 import { displaySettings } from "./display-settings.js?v=engine-compat";
 import { createDialogs } from "./dialogs.js";
 import { wireShareDialog } from "./share_dialog.js";
 import { HANDICAPS } from "./handicaps.js";
+import { createEvalGraph } from "./eval-graph.js";
+import { setupInstallSuggestion } from "./install-suggestion.js";
 
 const $ = id => document.getElementById(id);
 let session, store, records, workspace, game, board, revision = null;
 let engine, loading = false, enabled = false, batch = false, busy = false, generation = 0;
-let analysisFrame = 0;
+let analysisFrame = 0, liveNode = null, batchPosition = null;
 const changedScores = new Set();
 let cacheTimer, toastTimer, workspaceDirty = false, recordSave = null, flipped = false;
 let options = { showNext: true, showCandidates: true };
@@ -24,6 +26,13 @@ const authChannel = new BroadcastChannel("shogi-analyzer-web-session");
 const node = () => game.nodes[game.current];
 const position = () => parseSfen(node().sfen);
 const linesFor = id => game.evals[id] || [];
+const graph = createEvalGraph($("evalGraph"), {
+  current: () => game.current,
+  path: () => game ? currentLine(game) : [],
+  evaluation: id => senteScore(linesFor(id)[0], game.nodes[id].sfen),
+  branchCount: id => game.nodes[id].children.length,
+  jump,
+});
 
 function toast(message) {
   $("toast").textContent = message;
@@ -62,12 +71,25 @@ function prepared() {
   $("analyzeAllBtn").disabled = !ready || busy && !batch;
   $("analyzeAllBtn").querySelector("span").textContent = batch ? "中止" : "全解析";
   $("analyzeAllBtn").setAttribute("aria-label", batch ? "中止" : "全解析");
-  $("modelDownload").disabled = loading || !session?.engineReady;
-  const showDownload = !engine && !loading && Boolean(session?.engineReady);
-  if ($("engineSetup").hidden === showDownload) {
-    $("engineSetup").hidden = !showDownload;
+  $("modelDownload").disabled = loading || !session?.engineReady || !store;
+  $("modelDownload").hidden = Boolean(engine) || loading || !session?.engineReady;
+  const showSetup = !$("modelDownload").hidden || Boolean($("engineStatus").textContent);
+  if ($("engineSetup").hidden === showSetup) {
+    $("engineSetup").hidden = !showSetup;
     board?.layout();
   }
+  $("multipvSel").disabled = !ready;
+  for (const item of $("multipvSeg").querySelectorAll("button")) item.disabled = !ready;
+  $("analyzeAllBtn").classList.toggle("running", batch);
+  $("batchProgress").hidden = !batchPosition;
+  $("miniEval").classList.toggle("batching", batch);
+  if (batchPosition) {
+    const { index, total } = batchPosition;
+    $("batchText").textContent = `全解析中 ${index + 1} / ${total} 局面`;
+    $("batchBar").style.width = `${index / total * 100}%`;
+  }
+  $("engineBadge").hidden = !ready;
+  $("engineBadge").dataset.state = enabled || batch ? "running" : "idle";
   $("modelDelete").hidden = !engine;
   $("saveBtn").disabled = Boolean(recordSave);
 }
@@ -90,10 +112,12 @@ function changePosition() {
   const interruptedBatch = batch;
   generation++;
   batch = false;
+  batchPosition = null;
+  liveNode = null;
   engine?.stop();
   render();
   if (interruptedBatch) {
-    $("engineStatus").textContent = "全解析を中止しました。";
+    toast("全解析を中止しました。");
     markWorkspace();
     syncWorkspace();
   }
@@ -124,11 +148,38 @@ function labelMove(id) {
   return parent ? kifMove(parent.sfen, item.move, moveTarget(parent.move)) : "開始局面";
 }
 
+function senteScore(line, sfen) {
+  if (!line) return null;
+  const sign = sfen.split(" ", 2)[1] === "b" ? 1 : -1;
+  if (line.type === "cp") return sign * line.value;
+  return sign * (line.value > 0 ? 1 : -1) * (32000 - Math.min(Math.abs(line.value), 999));
+}
+
 function scoreText(line, sfen) {
-  if (line.type === "mate") return (parseSfen(sfen).currentPlayer === "sente") === (line.value >= 0) ?
-    `▲詰${Math.abs(line.value)}` : `△詰${Math.abs(line.value)}`;
-  const value = line.value * (parseSfen(sfen).currentPlayer === "sente" ? 1 : -1);
+  const value = senteScore(line, sfen);
+  if (line.type === "mate") {
+    const distance = Math.abs(line.value);
+    return `${value > 0 ? "▲" : "△"}詰${distance && distance < 999 ? distance : ""}`;
+  }
   return value > 0 ? "+" + value : String(value);
+}
+
+function verdict(value) {
+  const cp = Math.abs(value);
+  const side = value > 0 ? "先手" : "後手";
+  if (cp >= 30000) return side + "勝ち";
+  if (cp < 150) return "互角";
+  if (cp < 500) return side + "やや有利";
+  if (cp < 1200) return side + "有利";
+  if (cp < 2500) return side + "優勢";
+  return side + "勝勢";
+}
+
+function fmtNum(n) {
+  if (n >= 1e9) return `${(n / 1e9).toFixed(1)}G`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(0)}k`;
+  return String(n);
 }
 
 function renderMoveScore(id) {
@@ -149,7 +200,7 @@ function renderSearchUpdates(id) {
     const currentChanged = changedScores.has(game.current);
     changedScores.clear();
     if (currentChanged) renderAnalysis();
-    else renderGraph();
+    else graph.render();
   });
 }
 
@@ -207,93 +258,67 @@ function overlaySpecs(lines) {
 
 function renderAnalysis() {
   const lines = linesFor(game.current);
-  const sfen = node().sfen, side = position().currentPlayer;
+  const sfen = node().sfen, previousTo = moveTarget(node().move);
   const [best] = lines;
-  const score = best ? scoreText(best, sfen) : "—";
-  const value = best ? best.value * (side === "sente" ? 1 : -1) : 0;
-  const gote = value < 0;
-  const advantage = Math.abs(value);
-  const verdict = best?.type === "mate" ? (gote ? "後手勝ち" : "先手勝ち") :
-    advantage < 150 ? "互角" : (gote ? "後手" : "先手") + (advantage >= 2000 ? "勝勢" : advantage >= 800 ? "優勢" : "有利");
-  const percent = best?.type === "mate" ? (gote ? 0 : 100) : Math.round(100 / (1 + Math.exp(-value / 650)));
-  $("evalScore").textContent = $("miniScore").textContent = score;
-  $("evalScore").classList.toggle("minus", gote);
-  $("miniScore").classList.toggle("minus", gote);
-  $("evalVerdict").textContent = best ? verdict : "解析停止中";
-  $("evalVerdict").dataset.side = best && (best.type === "mate" || advantage >= 150) ? (gote ? "gote" : "sente") : "";
-  $("miniVerdict").textContent = best ? verdict : "";
-  $("wrSente").textContent = percent + "%";
-  $("wrGote").textContent = (100 - percent) + "%";
-  $("wrFill").style.width = percent + "%";
-  $("evalMeta").textContent = best ? `深さ ${best.depth}` : "";
-  $("miniDepth").textContent = best?.depth ?? "";
-  $("miniBest").textContent = best && best.pv.length ? kifPv(best.pv.slice(0, 1), sfen, moveTarget(node().move))[0]?.text ?? "" : "";
+  const value = senteScore(best, sfen);
+  const side = Math.abs(value) < 150 ? "even" : value > 0 ? "sente" : "gote";
+  const summary = best ? verdict(value) : batch ? "全解析中…" : enabled ? "思考中…" :
+    engine ? "解析停止中" : "エンジン未設定";
+  for (const id of ["evalScore", "miniScore"]) {
+    $(id).textContent = best ? scoreText(best, sfen) : "±0";
+    $(id).classList.toggle("minus", value < 0);
+    $(id).classList.toggle("no-score", !best);
+  }
+  for (const id of ["evalVerdict", "miniVerdict"]) {
+    $(id).textContent = summary;
+    $(id).dataset.side = side;
+  }
+  const winRate = 100 / (1 + Math.exp(-value / 600));
+  $("wrSente").textContent = Math.round(winRate) + "%";
+  $("wrGote").textContent = (100 - Math.round(winRate)) + "%";
+  $("wrFill").style.width = winRate.toFixed(1) + "%";
+  $("winRate").classList.toggle("none", !best);
+  $("miniDepth").textContent = best?.depth ? `${best.depth}/${best.seldepth || "-"}` : "";
+  const firstMove = best?.pv[0] ? kifPv(best.pv.slice(0, 1), sfen, previousTo)[0]?.text : "";
+  $("miniBest").replaceChildren();
+  if (batchPosition) $("miniBest").append(element("small", "", "全解析"), `${batchPosition.index + 1}/${batchPosition.total}`);
+  else if (firstMove) $("miniBest").append(element("small", "", "最善"), firstMove);
+  const meta = $("evalMeta");
+  meta.replaceChildren();
+  if (best) {
+    const row = element("div", "meta-depth");
+    const live = liveNode === game.current;
+    if (!live && enabled) row.append(element("small", "meta-state", "自動停止"));
+    else if (!live) row.append(element("small", "meta-state", "保存済み"));
+    row.append(element("small", "", "深さ"), element("b", "", best.depth), element("span", "", `/${best.seldepth || "-"}`));
+    if (live && best.time != null) row.append(element("small", "meta-time", `${(best.time / 1000).toFixed(1)}s`));
+    meta.append(row);
+    if (best.nodes) meta.append(element("div", "", `${fmtNum(best.nodes)} nodes${live && best.nps ? ` · ${fmtNum(best.nps)} nps` : ""}`));
+  }
+
   $("pvHead").hidden = !lines.length;
-  $("pvList").replaceChildren(...lines.map(line => {
+  $("pvList").replaceChildren(...(lines.length ? lines.map(line => {
     const item = element("li", "pv");
-    const [first, ...rest] = kifPv(line.pv.slice(0, 7), sfen, moveTarget(node().move)).map(move => move.text);
+    const movesText = kifPv(line.pv.slice(0, 14), sfen, previousTo).map(move => move.text);
+    const [first, ...rest] = movesText;
     const text = scoreText(line, sfen);
     const moves = element("span", "pv-moves");
     moves.append(element("b", "", first ?? ""), element("span", "pv-continuation", rest.join(" ")));
-    const depth = element("span", "pv-metrics");
-    depth.append(element("span", "pv-depth", line.depth));
+    moves.title = movesText.join(" ");
+    const metrics = element("span", "pv-metrics");
+    metrics.append(element("span", "pv-depth", line.depth || "-"), element("span", "pv-nodes", line.nodes ? fmtNum(line.nodes) : "-"));
     const playButton = button("", () => play(line.pv[0]));
     playButton.className = "pv-play";
+    playButton.disabled = !first;
     playButton.setAttribute("aria-label", first ? `${first}を指す` : "候補手を指す");
     playButton.append(icon("play"));
     item.append(element("span", "pv-idx", line.index), element("span", "pv-score " + (/^[-△]/.test(text) ? "minus" : "plus"), text),
-      moves, depth, playButton);
+      moves, metrics, playButton);
     return item;
-  }));
+  }) : [element("li", "pv-empty", enabled ? "読み筋を計算中…" :
+    engine ? "解析をONにすると候補手と読み筋を表示します" : "解析エンジンを準備してください")]));
   board.setOverlay(overlaySpecs(lines));
-  renderGraph();
-}
-
-function renderGraph() {
-  const canvas = $("evalGraph"), ratio = window.devicePixelRatio || 1;
-  const width = canvas.clientWidth, height = canvas.clientHeight;
-  if (!width || !height) return;
-  canvas.width = width * ratio;
-  canvas.height = height * ratio;
-  const ctx = canvas.getContext("2d");
-  ctx.scale(ratio, ratio);
-  const plot = { left: 39, right: width - 8, top: 11, bottom: height - 12 };
-  const path = currentLine(game);
-  const x = index => plot.left + index * (plot.right - plot.left) / Math.max(1, path.length - 1);
-  const y = value => plot.top + (3000 - Math.max(-3000, Math.min(3000, value))) * (plot.bottom - plot.top) / 6000;
-  const theme = getComputedStyle(document.documentElement);
-  ctx.font = "11px sans-serif";
-  for (const value of [3000, 1500, 0, -1500, -3000]) {
-    ctx.fillStyle = theme.getPropertyValue("--muted");
-    ctx.fillText(value > 0 ? "+" + value : String(value), 2, y(value) + 4);
-    ctx.strokeStyle = "#48605a";
-    ctx.beginPath(); ctx.moveTo(plot.left, y(value)); ctx.lineTo(plot.right, y(value)); ctx.stroke();
-  }
-  ctx.strokeStyle = theme.getPropertyValue("--accent");
-  ctx.lineWidth = 2;
-  let previous = false;
-  ctx.beginPath();
-  path.forEach((id, index) => {
-    const data = linesFor(id)[0];
-    if (!data) { previous = false; return; }
-    const sign = game.nodes[id].sfen.split(" ", 2)[1] === "b" ? 1 : -1;
-    const value = data.type === "mate" ? Math.sign(data.value) * 3000 : data.value;
-    const py = y(sign * value);
-    if (previous) ctx.lineTo(x(index), py);
-    else { ctx.moveTo(x(index) - 1, py); ctx.lineTo(x(index), py); }
-    previous = true;
-  });
-  ctx.stroke();
-  path.forEach((id, index) => {
-    if (game.nodes[id].children.length < 2) return;
-    ctx.fillStyle = theme.getPropertyValue("--accent");
-    ctx.fillText("⑂", x(index) - 5, plot.bottom - 5);
-  });
-  ctx.strokeStyle = theme.getPropertyValue("--accent");
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  const current = x(path.indexOf(game.current));
-  ctx.moveTo(current, plot.top); ctx.lineTo(current, plot.bottom); ctx.stroke();
+  graph.render();
 }
 
 function render() {
@@ -411,14 +436,16 @@ function saveRecord() {
 
 function pauseAnalysis() {
   enabled = batch = false;
+  liveNode = batchPosition = null;
   generation++;
   engine?.stop();
 }
 
 function stopAnalysis(message) {
   pauseAnalysis();
-  if (message) $("engineStatus").textContent = message;
+  if (message) toast(message);
   prepared();
+  renderAnalysis();
   return syncWorkspace();
 }
 
@@ -446,7 +473,12 @@ async function runAnalysis() {
   try {
     for (const [index, id] of plan.entries()) {
       if (target !== generation || !sessionActive()) break;
-      $("engineStatus").textContent = analyzingAll ? `全解析中 ${index + 1}/${plan.length}` : "解析中…";
+      liveNode = id;
+      if (analyzingAll) {
+        batchPosition = { index, total: plan.length };
+        prepared();
+      }
+      if (id === game.current || analyzingAll) renderAnalysis();
       const scores = new Map();
       await engine.search(positionCommand(data, id), Number($("multipvSel").value), analyzingAll ? batchSeconds * 1000 : 3000, info => {
         if (target !== generation) return;
@@ -457,8 +489,7 @@ async function runAnalysis() {
       });
     }
     if (target === generation) {
-      $("engineStatus").textContent = analyzingAll ? "全解析が完了しました。" :
-        `解析完了 · 深さ ${linesFor(game.current)[0]?.depth ?? "—"}`;
+      if (analyzingAll) toast("全解析が完了しました。");
       syncWorkspace();
     }
   } catch (error) {
@@ -468,11 +499,15 @@ async function runAnalysis() {
     batch = false;
     engine?.close();
     engine = null;
-    $("engineStatus").textContent = error.message;
+    toast(error.message);
     syncWorkspace();
   } finally {
     busy = false;
-    if (target === generation && analyzingAll) batch = false;
+    if (target === generation || failed) {
+      liveNode = batchPosition = null;
+      if (analyzingAll) batch = false;
+      renderAnalysis();
+    }
     prepared();
     if (!failed && target !== generation && (enabled || batch)) runAnalysis();
   }
@@ -481,18 +516,21 @@ async function runAnalysis() {
 async function initEngine(download) {
   if (loading || engine || !sessionActive() || !session.engineReady) return;
   loading = true;
+  $("engineStatus").textContent = "";
   prepared();
   try {
     let files = await store.getModel(MODEL);
     if (!files && !download) return;
     if (!files) {
       $("engineStatus").textContent = "GitHubから評価関数を取得しています…";
+      prepared();
       files = await downloadModel();
       await store.saveModel(MODEL, files);
     }
     const singleThread = !window.crossOriginIsolated || typeof SharedArrayBuffer === "undefined";
     if (singleThread && !session.singleThreadReady) throw new Error("評価関数は保存済みです。このブラウザ用のエンジンを利用できません。");
     $("engineStatus").textContent = "エンジンを準備しています…";
+    prepared();
     engine = new UsiEngine({ singleThread });
     try {
       await engine.ready(files);
@@ -504,7 +542,7 @@ async function initEngine(download) {
       engine = new UsiEngine({ singleThread: true });
       await engine.ready(files);
     }
-    $("engineStatus").textContent = "つようら王11micro";
+    $("engineStatus").textContent = "";
   } catch (error) {
     engine?.close();
     engine = null;
@@ -512,6 +550,7 @@ async function initEngine(download) {
   } finally {
     loading = false;
     prepared();
+    renderAnalysis();
   }
 }
 
@@ -655,11 +694,6 @@ function wire() {
   $("btnEnd").onclick = () => jump(currentLine(game).at(-1));
   $("flipBtn").onclick = () => { flipped = !flipped; board.flip(); scheduleCache(); };
   $("plySlider").oninput = event => jump(currentLine(game)[Number(event.target.value)]);
-  $("evalGraph").onclick = event => {
-    const path = currentLine(game);
-    const x = Math.max(0, Math.min(1, (event.offsetX - 39) / Math.max(1, $("evalGraph").clientWidth - 47)));
-    jump(path[Math.round(x * (path.length - 1))]);
-  };
   $("commentInput").oninput = event => { node().comment = event.target.value; scheduleCache(); };
   $("handicap").replaceChildren(...HANDICAPS.map(([name, sfen]) => new Option(name, sfen ?? "")));
   $("newGameBtn").onclick = () => {
@@ -714,8 +748,9 @@ function wire() {
     try {
       await store.deleteModel(MODEL);
       engine?.close(); engine = null; enabled = false;
-      $("engineStatus").textContent = "評価関数を削除しました。";
+      toast("評価関数を削除しました。");
       prepared();
+      renderAnalysis();
     } catch (error) { toast(error.message); }
   };
   $("analysisOnOff").onclick = () => {
@@ -794,7 +829,7 @@ function wire() {
   window.addEventListener("blur", background);
   window.addEventListener("pagehide", background);
   window.addEventListener("online", syncWorkspace);
-  new ResizeObserver(renderGraph).observe($("evalGraph"));
+  setupInstallSuggestion(() => dialogs.isDialogOpen() || Boolean(document.querySelector("dialog[open], .kifu-open")));
 }
 
 function download(url, name) {
@@ -851,10 +886,8 @@ async function main() {
   window.addEventListener("focus", () => validateSession().then(() => syncWorkspace()).catch(() => {}));
   if (!session.engineReady) $("engineStatus").textContent = "運営環境でやねうら王Wasmの初回ビルドが必要です。";
   else if (store) initEngine(false);
-  else {
-    $("modelDownload").disabled = true;
-    $("engineStatus").textContent = "ブラウザの保存領域を利用できません。";
-  }
+  else $("engineStatus").textContent = "ブラウザの保存領域を利用できません。";
+  prepared();
 }
 
 main().catch(error => toast(error.message));

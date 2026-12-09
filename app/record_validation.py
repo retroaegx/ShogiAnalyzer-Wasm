@@ -83,7 +83,13 @@ def checked_evaluations(evals, nodes):
             require(type(index) is int and 1 <= index <= 5 and type(depth) is int and depth >= 0)
             require(score_type in ("cp", "mate") and type(value) is int and abs(value) < 2**53)
             require(isinstance(pv, list) and all(valid_move(move) for move in pv))
-            result[node_id].append(dict(index=index, depth=depth, type=score_type, value=value, pv=pv))
+            checked = dict(index=index, depth=depth, type=score_type, value=value, pv=pv)
+            for key in ("seldepth", "nodes", "nps", "time"):
+                if key in line:
+                    metric = line[key]
+                    require(type(metric) is int and 0 <= metric < 2**53)
+                    checked[key] = metric
+            result[node_id].append(checked)
     return result
 
 
