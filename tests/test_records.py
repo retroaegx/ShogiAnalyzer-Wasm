@@ -103,3 +103,25 @@ class RecordTests(TestCase):
             self.assertEqual(client.put(self.url, json={**self.game, "title": "longer " * 20},
                                         headers={"If-Match": '"1"'}).status_code, 507)
         self.assertEqual(client.get(self.url).json()["revision"], 1)
+
+    def test_workspace_is_private_and_does_not_create_or_change_saved_records(self):
+        alice, bob = self.client("alice"), self.client("bob")
+        workspace = "/api/workspace"
+        state = dict(game=self.game, version=0, writer=str(uuid4()), sequence=1,
+                     revision=None, flipped=True, multipv=3)
+        self.assertEqual(self.client().get(workspace).status_code, 401)
+        self.assertEqual(alice.put(workspace, json=state, headers={"Origin": "https://other.example"}).status_code, 403)
+        self.assertEqual(alice.put(workspace, json={**state, "multipv": 9}).status_code, 422)
+        self.assertEqual(alice.put(workspace, json=state).json(), {"version": 1})
+        self.assertEqual(bob.get(workspace).json(), {"version": 0, "state": None})
+        self.assertEqual(alice.get("/api/games").json(), [])
+        self.assertEqual(alice.put(self.url, json=self.game, headers={"If-None-Match": "*"}).status_code, 200)
+        changed = {**state, "sequence": 3, "game": {**self.game, "title": "作業中の変更"}, "revision": 1}
+        self.assertEqual(alice.put(workspace, json=changed).json(), {"version": 2})
+        self.assertEqual(alice.put(workspace, json={**state, "sequence": 2}).json(), {"version": 2})
+        self.assertEqual(alice.put(workspace, json={**state, "writer": str(uuid4())}).status_code, 412)
+        self.assertEqual(alice.get(workspace).json()["state"]["game"], changed["game"])
+        self.assertEqual(alice.get(self.url).json()["game"], self.game)
+        self.assertEqual(alice.delete(self.url, headers={"If-Match": '"1"'}).status_code, 200)
+        self.assertEqual(alice.get(workspace).json(), {"version": 3, "state": None})
+        self.assertEqual(alice.put(workspace, json={**changed, "sequence": 4}).status_code, 412)

@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
-from .record_validation import parse_record
+from .record_validation import parse_record, parse_workspace
 
 MAX_RECORD_BYTES = 8 * 1024 * 1024
 MAX_ACCOUNT_BYTES = 128 * 1024 * 1024
@@ -50,10 +50,51 @@ class Records:
                 ) WITHOUT ROWID
             """)
             db.execute("CREATE INDEX IF NOT EXISTS revoked_sessions_expiry ON revoked_sessions(expires_at)")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS workspaces (
+                    account TEXT PRIMARY KEY, version INTEGER NOT NULL, writer TEXT NOT NULL,
+                    sequence INTEGER NOT NULL, document TEXT NOT NULL
+                ) WITHOUT ROWID
+            """)
 
     def session_revoked(self, signature):
         with self.connect() as db:
             return db.execute("SELECT 1 FROM revoked_sessions WHERE signature = ?", (signature,)).fetchone() is not None
+
+    def workspace(self, account):
+        with self.connect() as db:
+            row = db.execute("SELECT * FROM workspaces WHERE account = ?", (account,)).fetchone()
+        if row is None:
+            return {"version": 0, "state": None}
+        state = json.loads(row["document"])
+        if state is None:
+            return {"version": row["version"], "state": None}
+        return {"version": row["version"], "state": {**state, "writer": row["writer"], "sequence": row["sequence"]}}
+
+    def save_workspace(self, account, state):
+        writer, sequence, base = (state.pop(key) for key in ("writer", "sequence", "version"))
+        payload = json.dumps(state, ensure_ascii=False, separators=(",", ":"))
+        if len(payload.encode()) > MAX_RECORD_BYTES:
+            raise HTTPException(413, "record_too_large")
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            current = db.execute("SELECT version, writer, sequence FROM workspaces WHERE account = ?", (account,)).fetchone()
+            version = current["version"] if current else 0
+            if current and current["writer"] == writer:
+                if sequence <= current["sequence"]:
+                    return {"version": version}
+            elif base != version:
+                raise HTTPException(412, "workspace_changed")
+            if db.execute("SELECT 1 FROM records WHERE account = ? AND id = ? AND document IS NULL",
+                          (account, state["game"]["id"])).fetchone():
+                raise HTTPException(412, "record_deleted")
+            version += 1
+            db.execute("""
+                INSERT INTO workspaces VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (account) DO UPDATE SET version=excluded.version, writer=excluded.writer,
+                    sequence=excluded.sequence, document=excluded.document
+            """, (account, version, writer, sequence, payload))
+        return {"version": version}
 
     def revoke_session(self, signature, expires_at):
         with self.connect() as db:
@@ -130,6 +171,10 @@ class Records:
             """, (account, record_id, expected))
             if result.rowcount != 1:
                 raise HTTPException(412, "record_changed")
+            db.execute("""
+                UPDATE workspaces SET version = version + 1, document = 'null'
+                WHERE account = ? AND json_extract(document, '$.game.id') = ?
+            """, (account, record_id))
         return {"ok": True}
 
 
@@ -164,26 +209,30 @@ def make_router(records, user, origin):
     def get_game(record_id: UUID, request: Request):
         return records.get(account(request), str(record_id))
 
-    @router.put("/{record_id}")
-    async def save_game(record_id: UUID, request: Request):
-        owner = await run_in_threadpool(lambda: account(request, write=True))
-        expected = revision(request, allow_create=True)
+    async def read_json_body(request, limit):
         if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
             raise HTTPException(415, "json_required")
         size = request.headers.get("content-length")
-        if size and (len(size) > 10 or not size.isascii() or not size.isdigit() or int(size) > MAX_RECORD_BYTES):
+        if size and (len(size) > 10 or not size.isascii() or not size.isdigit() or int(size) > limit):
             raise HTTPException(413, "record_too_large")
         body = bytearray()
         try:
             with fail_after(UPLOAD_TIMEOUT):
                 async for chunk in request.stream():
-                    if len(body) + len(chunk) > MAX_RECORD_BYTES:
+                    if len(body) + len(chunk) > limit:
                         raise HTTPException(413, "record_too_large")
                     body.extend(chunk)
         except TimeoutError:
             raise HTTPException(408, "upload_timeout") from None
         except ClientDisconnect:
             raise HTTPException(400, "upload_disconnected") from None
+        return body
+
+    @router.put("/{record_id}")
+    async def save_game(record_id: UUID, request: Request):
+        owner = await run_in_threadpool(lambda: account(request, write=True))
+        expected = revision(request, allow_create=True)
+        body = await read_json_body(request, MAX_RECORD_BYTES)
 
         def save_record():
             game = parse_record(body, str(record_id))
@@ -195,4 +244,17 @@ def make_router(records, user, origin):
     def delete_game(record_id: UUID, request: Request):
         return records.delete(account(request, write=True), str(record_id), revision(request))
 
-    return router
+    routes = APIRouter()
+
+    @routes.get("/api/workspace")
+    def get_workspace(request: Request):
+        return records.workspace(account(request))
+
+    @routes.put("/api/workspace")
+    async def put_workspace(request: Request):
+        owner = await run_in_threadpool(lambda: account(request, write=True))
+        body = await read_json_body(request, MAX_RECORD_BYTES + 1024)
+        return await run_in_threadpool(lambda: records.save_workspace(owner, parse_workspace(body)))
+
+    routes.include_router(router)
+    return routes

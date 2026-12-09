@@ -1,6 +1,7 @@
 from collections import Counter
 import json
 import re
+from uuid import UUID
 
 from fastapi import HTTPException
 
@@ -86,21 +87,42 @@ def checked_evaluations(evals, nodes):
     return result
 
 
+def validate_game(game, record_id):
+    require(isinstance(game, dict) and game.get("id") == record_id)
+    title, start, current = (game[key] for key in ("title", "start", "current"))
+    require(isinstance(title, str) and len(title) <= 200 and valid_sfen(start))
+    nodes = checked_nodes(game["nodes"], current, start)
+    preferred = game["preferred"]
+    require(isinstance(preferred, dict) and len(preferred) <= len(nodes))
+    for node_id, child in preferred.items():
+        require(node_id in nodes and isinstance(child, str) and child in nodes[node_id]["children"])
+    evals = checked_evaluations(game["evals"], nodes)
+    record = dict(id=record_id, title=title, start=start, nodes=nodes, current=current,
+                  preferred=preferred, evals=evals)
+    json.dumps(record, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    return record
+
+
 def parse_record(body, record_id):
     try:
-        game = json.loads(body.decode("utf-8"))
-        require(isinstance(game, dict) and game.get("id") == record_id)
-        title, start, current = (game[key] for key in ("title", "start", "current"))
-        require(isinstance(title, str) and len(title) <= 200 and valid_sfen(start))
-        nodes = checked_nodes(game["nodes"], current, start)
-        preferred = game["preferred"]
-        require(isinstance(preferred, dict) and len(preferred) <= len(nodes))
-        for node_id, child in preferred.items():
-            require(node_id in nodes and isinstance(child, str) and child in nodes[node_id]["children"])
-        evals = checked_evaluations(game["evals"], nodes)
-        record = dict(id=record_id, title=title, start=start, nodes=nodes, current=current,
-                      preferred=preferred, evals=evals)
-        json.dumps(record, ensure_ascii=False, allow_nan=False).encode("utf-8")
-        return record
+        return validate_game(json.loads(body.decode("utf-8")), record_id)
     except (ValueError, KeyError, RecursionError):
         raise HTTPException(422, "invalid_record") from None
+
+
+def parse_workspace(body):
+    try:
+        data = json.loads(body.decode("utf-8"))
+        require(isinstance(data, dict) and isinstance(data.get("game"), dict))
+        require(isinstance(data["game"].get("id"), str) and isinstance(data.get("writer"), str))
+        game = validate_game(data["game"], str(UUID(data["game"]["id"])))
+        writer = str(UUID(data["writer"]))
+        version, sequence, revision = (data[key] for key in ("version", "sequence", "revision"))
+        require(type(version) is int and 0 <= version < 2**53)
+        require(type(sequence) is int and 0 < sequence < 2**53)
+        require(revision is None or type(revision) is int and 0 < revision < 2**53)
+        require(type(data.get("flipped")) is bool and type(data.get("multipv")) is int and 1 <= data["multipv"] <= 5)
+        return dict(game=game, writer=writer, version=version, sequence=sequence, revision=revision,
+                    flipped=data["flipped"], multipv=data["multipv"])
+    except (ValueError, KeyError, RecursionError):
+        raise HTTPException(422, "invalid_workspace") from None

@@ -4,12 +4,13 @@ import { UsiEngine, MODEL, downloadModel } from "./engine.js";
 import { appendMove, currentLine, exportGame, importGame, newGame, positionCommand } from "./game.js";
 import { kifMove, kifPv, moveTarget } from "./shogi.js";
 import { DEFAULT_START_SFEN, parseSfen } from "./vendor/sfen.js";
-import { recordApi, RecordConflict } from "./record-api.js";
+import { recordApi } from "./record-api.js";
+import { openWorkspace } from "./workspace.js";
 
 const $ = id => document.getElementById(id);
-let session, store, records, game, board, revision = null;
+let session, store, records, workspace, game, board, revision = null;
 let engine, loading = false, enabled = false, batch = false, busy = false, generation = 0;
-let cacheTimer, toastTimer, dirty = false, writeInProgress = false, saving = Promise.resolve();
+let cacheTimer, toastTimer, workspaceDirty = false, recordSave = null, flipped = false;
 const authChannel = new BroadcastChannel("shogi-analyzer-web-session");
 
 const node = () => game.nodes[game.current];
@@ -30,7 +31,8 @@ function sessionActive() {
 
 function leave() {
   session = null;
-  dirty = false;
+  clearTimeout(cacheTimer);
+  generation++;
   document.querySelector(".workspace").hidden = true;
   engine?.close();
   location.replace("/login");
@@ -53,6 +55,7 @@ function prepared() {
   $("modelDownload").hidden = Boolean(engine);
   $("modelHelp").hidden = Boolean(engine);
   $("modelDelete").hidden = !engine;
+  $("saveGame").disabled = Boolean(recordSave);
 }
 
 function choosePromotion() {
@@ -70,10 +73,16 @@ function play(move) {
 }
 
 function changePosition() {
+  const interruptedBatch = batch;
   generation++;
   batch = false;
   engine?.stop();
   render();
+  if (interruptedBatch) {
+    $("engineStatus").textContent = "全解析を中止しました。";
+    markWorkspace();
+    syncWorkspace();
+  }
   if (enabled) runAnalysis();
 }
 
@@ -211,42 +220,75 @@ function render() {
 }
 
 function scheduleCache() {
-  dirty = true;
-  clearTimeout(cacheTimer);
-  cacheTimer = setTimeout(() => save(false).catch(error => toast(error.message)), 600);
+  markWorkspace();
+  if (!(enabled || batch)) cacheTimer = setTimeout(syncWorkspace, 600);
 }
 
-function save(show) {
+function markWorkspace() {
+  workspaceDirty = true;
   clearTimeout(cacheTimer);
-  const task = saving.catch(() => {}).then(async () => {
-    if (!sessionActive() || !show && !dirty) return;
-    const document = structuredClone(game);
-    dirty = false;
-    writeInProgress = true;
-    try {
-      const result = await records.save(document, revision);
+}
+
+function syncWorkspace() {
+  return checkpointWorkspace().catch(error => toast("作業状態の同期に失敗しました。 " + error.message));
+}
+
+function checkpointWorkspace() {
+  clearTimeout(cacheTimer);
+  if (!workspace || !game || !session || Date.now() >= session.expiresAt) return Promise.resolve();
+  if (!workspaceDirty) return workspace.flush();
+  workspaceDirty = false;
+  const snapshot = { game: structuredClone(game), revision, flipped, multipv: Number($("multipv").value) };
+  return workspace.save(snapshot);
+}
+
+function saveRecord() {
+  if (recordSave || !sessionActive()) return;
+  const document = structuredClone(game);
+  recordSave = records.save(document, revision).then(result => {
+    if (game.id === document.id) {
       revision = result.revision;
-      if (show) toast("サーバーに保存しました。");
-    } catch (error) {
-      dirty = Boolean(session);
-      throw error;
-    } finally { writeInProgress = false; }
+      markWorkspace();
+      syncWorkspace();
+    }
+    toast("棋譜一覧に保存しました。");
+  }).catch(error => toast(error.message)).finally(() => {
+    recordSave = null;
+    prepared();
   });
-  saving = task;
-  return task;
+  prepared();
+}
+
+function pauseAnalysis() {
+  enabled = batch = false;
+  generation++;
+  engine?.stop();
+}
+
+function stopAnalysis(message) {
+  pauseAnalysis();
+  if (message) $("engineStatus").textContent = message;
+  prepared();
+  return syncWorkspace();
+}
+
+function background() {
+  if (enabled || batch) stopAnalysis("画面を離れたため解析を停止しました。");
+  else syncWorkspace();
 }
 
 function loadGame(next, recordRevision = null) {
   clearTimeout(cacheTimer);
   game = next;
   revision = recordRevision;
-  dirty = false;
   changePosition();
+  scheduleCache();
 }
 
 async function runAnalysis() {
-  if (busy || !engine || !(enabled || batch) || !sessionActive()) return;
+  if (busy || !engine || !(enabled || batch) || document.hidden || !sessionActive()) return;
   busy = true;
+  clearTimeout(cacheTimer);
   prepared();
   const target = generation, analyzingAll = batch, data = game;
   const plan = analyzingAll ? currentLine(game) : [game.current];
@@ -260,22 +302,24 @@ async function runAnalysis() {
         if (target !== generation) return;
         scores.set(info.index, info);
         data.evals[id] = [...scores.values()].sort((a, b) => a.index - b.index);
-        scheduleCache();
+        markWorkspace();
         renderAnalysis();
       });
     }
     if (target === generation) {
-      try { await save(false); } catch (error) { toast(error.message); }
       if (target === generation) $("engineStatus").textContent = analyzingAll ? "全解析が完了しました。" :
         `解析完了 · 深さ ${linesFor(game.current)[0]?.depth ?? "—"}`;
+      syncWorkspace();
     }
   } catch (error) {
+    if (target !== generation && !enabled && !batch) return;
     failed = true;
     enabled = false;
     batch = false;
     engine?.close();
     engine = null;
     $("engineStatus").textContent = error.message;
+    syncWorkspace();
   } finally {
     busy = false;
     if (target === generation && analyzingAll) batch = false;
@@ -320,15 +364,8 @@ async function library() {
     const row = document.createElement("li");
     row.append(button(item.title, async () => {
       try {
-        await save(false);
-      } catch (error) {
-        if (!(error instanceof RecordConflict) || !window.confirm("未保存の変更を破棄して、サーバーの棋譜を開きますか？")) {
-          toast(error.message);
-          return;
-        }
-      }
-      try {
         const data = await records.get(item.id);
+        pauseAnalysis();
         loadGame(data.game, data.revision);
         $("libraryDialog").close();
       } catch (error) { toast(error.message); }
@@ -337,14 +374,15 @@ async function library() {
         if (!sessionActive() || !window.confirm("この棋譜と解析結果をサーバーから削除しますか？")) return;
         try {
           if (item.id === game.id) {
-            clearTimeout(cacheTimer);
-            generation++;
-            enabled = batch = false;
-            engine?.stop();
-            await saving.catch(() => {});
+            await recordSave;
+            pauseAnalysis();
+            prepared();
           }
           await records.delete(item.id, item.id === game.id ? revision : item.revision);
-          if (item.id === game.id) loadGame(newGame());
+          if (item.id === game.id) {
+            loadGame(newGame());
+            syncWorkspace();
+          }
           row.remove();
         } catch (error) {
           prepared();
@@ -354,7 +392,7 @@ async function library() {
     list.append(row);
   }
   if (!items.length) list.textContent = "保存した棋譜はありません。";
-  $("cachePolicy").textContent = "このアカウントの棋譜をサーバーに保存（期限なし）";
+  $("cachePolicy").textContent = "「保存」を押した棋譜を、このアカウントに期限なしで保管します。";
   $("libraryDialog").showModal();
 }
 
@@ -363,7 +401,7 @@ function wire() {
   $("prev").onclick = () => byPly(-1);
   $("next").onclick = () => byPly(1);
   $("last").onclick = () => jump(currentLine(game).at(-1));
-  $("flip").onclick = () => board.flip();
+  $("flip").onclick = () => { flipped = !flipped; board.flip(); scheduleCache(); };
   $("seek").oninput = event => jump(currentLine(game)[Number(event.target.value)]);
   $("graph").onclick = event => {
     const path = currentLine(game);
@@ -372,12 +410,10 @@ function wire() {
   };
   $("title").oninput = event => { game.title = event.target.value; scheduleCache(); };
   $("comment").oninput = event => { node().comment = event.target.value; scheduleCache(); };
-  $("newGame").onclick = async () => {
-    try {
-      if (sessionActive()) { await save(false); loadGame(newGame()); }
-    } catch (error) { toast(error.message); }
+  $("newGame").onclick = () => {
+    if (sessionActive()) { pauseAnalysis(); loadGame(newGame()); }
   };
-  $("saveGame").onclick = () => save(true).catch(error => toast(error.message));
+  $("saveGame").onclick = saveRecord;
   $("openLibrary").onclick = () => library().catch(error => toast(error.message));
   $("openImport").onclick = () => { $("importError").textContent = ""; $("importDialog").showModal(); };
   $("applyImport").onclick = async () => {
@@ -392,9 +428,8 @@ function wire() {
         catch { text = new TextDecoder("shift_jis").decode(bytes); }
       }
       const imported = importGame(text);
-      await save(false);
+      pauseAnalysis();
       loadGame(imported);
-      scheduleCache();
       $("importDialog").close();
       $("importFile").value = "";
       $("importText").value = "";
@@ -421,27 +456,32 @@ function wire() {
     } catch (error) { toast(error.message); }
   };
   $("toggleAnalysis").onclick = () => {
-    enabled = !enabled;
-    if (enabled && batch) batch = false;
+    if (enabled) { stopAnalysis("常時解析を停止しました。"); return; }
+    if (batch) stopAnalysis();
+    enabled = true;
     generation++;
     engine.stop();
     prepared();
-    if (enabled) runAnalysis();
-    else $("engineStatus").textContent = "常時解析を停止しました。";
+    runAnalysis();
   };
-  $("multipv").onchange = () => { if (enabled) changePosition(); };
+  $("multipv").onchange = () => {
+    if (enabled) changePosition();
+    scheduleCache();
+  };
   $("analyzeAll").onclick = () => {
-    batch = !batch;
+    if (batch) { stopAnalysis("全解析を中止しました。"); return; }
+    if (enabled) stopAnalysis();
+    batch = true;
     enabled = false;
     generation++;
     engine.stop();
     prepared();
-    if (batch) runAnalysis();
-    else $("engineStatus").textContent = "全解析を中止しました。";
+    runAnalysis();
   };
   $("logout").onclick = async () => {
     try {
-      await save(false);
+      await recordSave;
+      await stopAnalysis();
       const response = await fetch("/auth/logout", { method: "POST" });
       if (!response.ok) throw new Error("ログアウトできませんでした。");
       authChannel.postMessage("logout");
@@ -453,12 +493,13 @@ function wire() {
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") byPly(event.key === "ArrowLeft" ? -1 : 1);
     if (event.code === "Space") { event.preventDefault(); if (!event.repeat) $("toggleAnalysis").click(); }
   });
-  window.addEventListener("beforeunload", event => {
-    if (!dirty && !writeInProgress) return;
-    event.preventDefault();
-    event.returnValue = true;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) background();
+    else validateSession().then(() => syncWorkspace()).catch(() => {});
   });
-  window.addEventListener("online", () => { if (dirty) scheduleCache(); });
+  window.addEventListener("blur", background);
+  window.addEventListener("pagehide", background);
+  window.addEventListener("online", syncWorkspace);
   new ResizeObserver(renderGraph).observe($("graph"));
 }
 
@@ -482,20 +523,28 @@ async function main() {
     toast("以前の端末内データの移行を完了できませんでした。 " + error.message);
   }
   if (!session) return;
-  const [recent] = await records.list();
-  const saved = recent ? await records.get(recent.id) : null;
-  game = saved?.game || newGame();
-  revision = saved?.revision ?? null;
+  workspace = await openWorkspace(records, store, session.account, toast);
+  let restored = workspace.state;
+  if (!restored) {
+    const [recent] = await records.list();
+    if (recent) restored = await records.get(recent.id);
+  }
+  game = restored?.game || newGame();
+  revision = restored?.revision ?? null;
+  flipped = restored?.flipped ?? false;
+  $("multipv").value = restored?.multipv ?? 1;
   board = createBoard(position, play, choosePromotion);
+  if (flipped) board.flip();
   wire();
   document.querySelector(".workspace").hidden = false;
   render();
+  syncWorkspace();
   setTimeout(sessionActive, Math.max(0, session.expiresAt - Date.now()));
   window.addEventListener("pageshow", async event => {
     if (event.persisted) { document.querySelector(".workspace").hidden = true; location.reload(); }
   });
   authChannel.onmessage = event => { if (event.data === "logout") leave(); };
-  window.addEventListener("focus", () => validateSession().catch(() => {}));
+  window.addEventListener("focus", () => validateSession().then(() => syncWorkspace()).catch(() => {}));
   if (!session.engineReady) $("engineStatus").textContent = "運営環境でやねうら王Wasmの初回ビルドが必要です。";
   else if (store) initEngine(false);
   else {

@@ -3,8 +3,8 @@ export class RecordConflict extends Error {
 }
 
 export function recordApi(account, onSignOut) {
-  async function request(path = "", options) {
-    const response = await fetch("/api/games" + path, {
+  async function request(path, options) {
+    const response = await fetch("/api/" + path, {
       ...options, cache: "no-store",
       headers: { "X-Shogi-Account": account, ...options?.headers },
     });
@@ -20,15 +20,19 @@ export function recordApi(account, onSignOut) {
   }
 
   return {
-    list: () => request(),
-    get: id => request("/" + encodeURIComponent(id)),
-    save: (game, revision = null) => request("/" + encodeURIComponent(game.id), {
+    list: () => request("games"),
+    get: id => request("games/" + encodeURIComponent(id)),
+    workspace: () => request("workspace"),
+    saveWorkspace: (body, keepalive) => request("workspace", {
+      method: "PUT", body, keepalive, headers: { "Content-Type": "application/json" },
+    }),
+    save: (game, revision = null) => request("games/" + encodeURIComponent(game.id), {
       method: "PUT", body: JSON.stringify(game), headers: {
         "Content-Type": "application/json",
         ...(revision === null ? { "If-None-Match": "*" } : { "If-Match": `"${revision}"` }),
       },
     }),
-    delete: (id, revision) => request("/" + encodeURIComponent(id), {
+    delete: (id, revision) => request("games/" + encodeURIComponent(id), {
       method: "DELETE", headers: { "If-Match": `"${revision}"` },
     }),
   };
