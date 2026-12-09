@@ -8,8 +8,8 @@
   <link rel="icon" href="/icons/favicon-32.webp">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="stylesheet" href="/app.css?v=2">
-  <script type="module" src="/wasm-ui/app-web.js?v=engine-compat"></script>
+  <link rel="stylesheet" href="/app.css?v=menu-layout">
+  <script type="module" src="/wasm-ui/app-web.js?v=menu-layout"></script>
 </head>
 <body>
   <div id="app" class="app" hidden>
@@ -213,20 +213,6 @@
       <button value="cancel">キャンセル</button><button value="create" class="primary">作成</button>
     </form>
   </dialog>
-  <dialog class="wasm-dialog" id="menuDialog">
-    <h2>メニュー</h2>
-    <div class="menu-grid">
-      <button type="button" data-action="newGameBtn">新規</button>
-      <button type="button" data-action="openBtn">棋譜一覧</button>
-      <button type="button" data-action="exportBtn">エクスポート</button>
-      <button type="button" data-action="shareBtn">共有</button>
-      <button type="button" data-action="settingsBtn">表示設定</button>
-      <button type="button" data-action="engineSettingsBtn">エンジン設定</button>
-      <button type="button" data-action="licenseBtn">ライセンス</button>
-      <button id="logout" type="button">ログアウト</button>
-    </div>
-    <form method="dialog"><button>閉じる</button></form>
-  </dialog>
   <div id="dialogHost" class="dialog-host" hidden>
     <div class="dialog-backdrop" data-close></div>
     <div class="dialog" id="dlgShare" role="dialog" aria-modal="true" aria-labelledby="dlgShareTitle" hidden>
@@ -266,9 +252,31 @@
         <label class="check"><input type="checkbox" id="optBestMove" checked> コンピュータの手（最善手 / 候補手）を表示 <span class="legend green"></span></label>
         <label class="check"><input type="checkbox" id="optNextMove" checked> 棋譜の次の手 / 分岐を表示 <span class="legend orange"></span></label>
         <label class="check"><input type="checkbox" id="optArrowLabels" checked> 矢印の横に「候補手」「指し手」などの文字を表示（OFF のときは候補手の評価値だけ）</label>
+        <button type="button" id="logout" class="btn wasm-logout">ログアウト</button>
+      </div>
+    </div>
+    <div class="dialog small sheet" id="dlgMenu" role="dialog" aria-modal="true" aria-label="メニュー" hidden>
+      <div class="sheet-grip" data-close></div>
+      <div class="menu-grid">
+        <button type="button" data-act="newGameBtn"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-new"/></svg><span>新規</span></button>
+        <button type="button" data-act="openBtn"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-open"/></svg><span>棋譜一覧</span></button>
+        <button type="button" id="menuLoad" aria-haspopup="menu" aria-expanded="false"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-load"/></svg><span>読み込み</span></button>
+        <button type="button" data-act="saveBtn"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-save"/></svg><span>保存</span></button>
+        <button type="button" data-act="exportBtn"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-export"/></svg><span>エクスポート</span></button>
+        <button type="button" data-act="shareBtn"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-share"/></svg><span>共有</span></button>
+        <button type="button" data-act="settingsBtn"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-settings"/></svg><span>表示設定</span></button>
+        <button type="button" data-act="engineSettingsBtn"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-gear"/></svg><span>エンジン設定</span></button>
+        <button type="button" data-act="licenseBtn"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-info"/></svg><span>ライセンス</span></button>
       </div>
     </div>
   </div>
+  <div class="menu-pop-layer" id="menuLoadLayer" hidden>
+    <div class="load-pop" id="menuLoadPop" role="menu">
+      <button type="button" class="load-item" role="menuitem" data-act="importBtn"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-import"/></svg><span>ファイルアップロード</span></button>
+      <button type="button" class="load-item" role="menuitem" data-act="pasteBtn"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-paste"/></svg><span>クリップボードから読み込み</span></button>
+    </div>
+  </div>
+
   <button id="kifuBackdrop" class="drawer-backdrop" type="button" aria-label="棋譜を閉じる" hidden></button>
   <div id="toast" class="toast-host" role="status" hidden></div>
 </body>

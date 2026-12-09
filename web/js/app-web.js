@@ -562,11 +562,38 @@ function wire() {
     $("titleLabel").textContent = game.title;
     scheduleCache();
   };
-  $("menuBtn").onclick = () => $("menuDialog").showModal();
-  for (const item of $("menuDialog").querySelectorAll("[data-action]")) {
-    item.onclick = () => { $("menuDialog").close(); $(item.dataset.action).click(); };
-  }
   const dialogs = createDialogs({ dialogHost: $("dialogHost") }, element);
+  function setMenuLoad(open) {
+    $("menuLoadLayer").hidden = !open;
+    $("menuLoad").setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    const rect = $("menuLoad").getBoundingClientRect();
+    const pop = $("menuLoadPop");
+    const width = pop.offsetWidth;
+    pop.style.top = "auto";
+    pop.style.bottom = `${Math.round(window.innerHeight - rect.top + 6)}px`;
+    pop.style.left = `${Math.max(12, Math.min(Math.round(rect.right - width), window.innerWidth - width - 12))}px`;
+  }
+  function runMenuAction(action) {
+    setMenuLoad(false);
+    dialogs.closeDialog(null);
+    $(action).click();
+  }
+  $("menuBtn").onclick = () => {
+    setMenuLoad(false);
+    dialogs.showDialog($("dlgMenu"));
+  };
+  $("menuLoad").onclick = () => setMenuLoad(true);
+  $("menuLoadLayer").onclick = event => {
+    const item = event.target.closest("[data-act]");
+    if (item) runMenuAction(item.dataset.act);
+    else setMenuLoad(false);
+  };
+  $("dlgMenu").onclick = event => {
+    const item = event.target.closest("[data-act]");
+    if (item) runMenuAction(item.dataset.act);
+  };
+  window.addEventListener("resize", () => setMenuLoad(false));
   $("settingsBtn").onclick = () => dialogs.showDialog($("dlgSettings"));
   $("licenseBtn").onclick = () => { location.href = "/license"; };
   $("engineSettingsBtn").onclick = () => $("modelDialog").showModal();
@@ -728,7 +755,12 @@ function wire() {
     } catch (error) { toast(error.message); }
   };
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape") { openLoadMenu(false); setDrawer(false); dialogs.closeDialog(null); }
+    if (event.key === "Escape") {
+      if (!$("menuLoadLayer").hidden) { setMenuLoad(false); return; }
+      openLoadMenu(false);
+      setDrawer(false);
+      dialogs.closeDialog(null);
+    }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
       event.preventDefault();
       saveRecord();
