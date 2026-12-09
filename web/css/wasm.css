@@ -183,6 +183,7 @@ body.shared-position { overflow: auto; }
 @media (min-width: 901px) {
   .shared-position .app { min-height: 520px; }
   .shared-main { grid-template-columns: minmax(0, 1fr) clamp(245px, 26vw, 445px); }
+  .shared-footer { justify-content: flex-end; padding-inline: var(--gap); }
 }
 @media (max-width: 900px) {
   .shared-position .app { height: auto; min-height: 100dvh; overflow: visible; }
