@@ -159,6 +159,8 @@
 
 body.shared-position { overflow: auto; }
 .shared-position .brand { text-decoration: none; }
+.shared-position .tb-btn { text-decoration: none; flex-shrink: 0; }
+.shared-card-image { max-width: 100%; height: auto; }
 .shared-position .title-label { margin: 0; }
 #sharedReset { margin-left: auto; flex: none; }
 .shared-position .board-area { gap: 8px; }

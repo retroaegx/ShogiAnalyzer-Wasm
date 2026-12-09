@@ -8,7 +8,7 @@ import { recordApi, RecordConflict } from "./record-api.js?v=account-preferences
 import { openWorkspace } from "./workspace.js?v=account-preferences";
 import { displaySettings } from "./display-settings.js?v=account-preferences";
 import { createDialogs } from "./dialogs.js";
-import { wireShareDialog } from "./share_dialog.js?v=share-replay";
+import { wireShareDialog } from "./share_dialog.js?v=x-share-image";
 import { HANDICAPS } from "./handicaps.js";
 import { createEvalGraph } from "./eval-graph.js?v=batch-lock";
 import { setupInstallSuggestion } from "./install-suggestion.js?v=pc-prompt";

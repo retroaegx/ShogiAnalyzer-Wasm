@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- SHARE_META -->
   <link rel="icon" href="/icons/favicon-32.webp">
-  <link rel="stylesheet" href="/app.css?v=share-history">
+  <link rel="stylesheet" href="/app.css?v=x-share-image">
   <script type="module" src="/wasm-ui/shared-position.js?v=share-history"></script>
 </head>
 <body class="shared-position">
@@ -17,6 +17,7 @@
         <span class="brand-name"><span class="bn-word">Shogi<b>Analyzer</b> <small>Wasm</small></span><span class="bn-rule"></span></span>
       </a>
       <div class="title-field"><h1 class="title-label" id="sharedTitle">共有局面</h1></div>
+      <a class="tb-btn" href="<!-- SHARE_CARD_PATH -->" aria-label="共有した盤面画像を表示">画像</a>
       <button id="sharedReset" class="tb-btn" type="button" disabled>共有局面に戻る</button>
     </header>
     <main class="main shared-main">
@@ -27,7 +28,10 @@
         </div>
         <p class="shared-status" id="sharedStatus" role="status">共有局面を読み込んでいます…</p>
         <p class="shared-status" id="sharedReplayNotice" hidden></p>
-        <noscript><p>棋譜を再生するにはJavaScriptを有効にしてください。</p></noscript>
+        <noscript>
+          <img class="shared-card-image" src="<!-- SHARE_CARD_PATH -->" width="1200" height="628" alt="共有した盤面画像">
+          <p>棋譜を再生するにはJavaScriptを有効にしてください。</p>
+        </noscript>
       </section>
       <aside class="side" aria-label="共有棋譜">
         <section class="card kifu-card" id="kifuCard" aria-label="棋譜">

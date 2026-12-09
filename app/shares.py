@@ -140,7 +140,7 @@ def share_page(records, origin, sid):
     for name in ("BOARD_STAGE", "PLY_NAV"):
         component = app.split(f"<!-- {name}_START -->", 1)[1].split(f"<!-- {name}_END -->", 1)[0]
         viewer = viewer.replace(f"<!-- {name} -->", component)
-    viewer = viewer.replace("<!-- SHARE_META -->", meta).replace(
+    viewer = viewer.replace("<!-- SHARE_CARD_PATH -->", f"/s/{sid}/card.jpg").replace("<!-- SHARE_META -->", meta).replace(
         "<!-- SHARE_DATA -->", f'<div id="sharedData" hidden>{escape(document)}</div>')
     return HTMLResponse(viewer, headers=PUBLIC_HEADERS)
 
