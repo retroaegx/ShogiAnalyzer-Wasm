@@ -15,7 +15,8 @@ export function recordApi(account, onSignOut) {
     if (response.status === 412) throw new RecordConflict();
     if (response.status === 413) throw new Error("棋譜と解析結果が保存サイズの上限（8MB）を超えています。");
     if (response.status === 507) throw new Error("このアカウントのサーバー保存上限に達しました。");
-    if (!response.ok) throw new Error("サーバーの棋譜を読み込み、または保存できませんでした。");
+    if (!response.ok) throw new Error(path === "preferences" ? "設定の読み込み・保存に失敗しました。" :
+      "サーバーの棋譜を読み込み、または保存できませんでした。");
     return response.json();
   }
 
@@ -23,6 +24,10 @@ export function recordApi(account, onSignOut) {
     list: () => request("games"),
     get: id => request("games/" + encodeURIComponent(id)),
     workspace: () => request("workspace"),
+    preferences: () => request("preferences"),
+    savePreferences: changes => request("preferences", {
+      method: "PATCH", keepalive: true, body: JSON.stringify(changes), headers: { "Content-Type": "application/json" },
+    }),
     saveWorkspace: (body, keepalive) => request("workspace", {
       method: "PUT", body, keepalive, headers: { "Content-Type": "application/json" },
     }),

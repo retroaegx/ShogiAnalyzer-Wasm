@@ -92,3 +92,8 @@
   .model-download-bar:indeterminate::after { animation: none; left: 37.5%; }
 }
 .model-download-overlay[data-loading] .model-download-actions { visibility: hidden; }
+
+.wasm-dialog .engine-settings-form { display: block; }
+#batchSeconds { width: 6em; }
+#engineSettingsStatus:empty { display: none; }
+.engine-settings-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }

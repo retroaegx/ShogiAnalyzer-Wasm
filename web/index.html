@@ -12,8 +12,8 @@
   <meta name="apple-mobile-web-app-title" content="ShogiAnalyzer Wasm">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="stylesheet" href="/app.css?v=model-download">
-  <script type="module" src="/wasm-ui/app-web.js?v=model-download"></script>
+  <link rel="stylesheet" href="/app.css?v=account-preferences">
+  <script type="module" src="/wasm-ui/app-web.js?v=account-preferences"></script>
 </head>
 <body>
   <div id="app" class="app" hidden>
@@ -211,10 +211,16 @@
   </dialog>
   <dialog class="wasm-dialog" id="modelDialog">
     <h2>エンジン設定</h2>
-    <label>全解析の1局面あたりの秒数 <input id="batchSeconds" class="field" type="number" min="0.5" max="120" step="0.5"></label>
+    <form id="engineSettingsForm" class="engine-settings-form">
+      <label>全解析の1局面あたりの秒数 <input id="batchSeconds" class="field" type="number" min="0.5" max="120" step="0.5" required></label>
+      <p id="engineSettingsStatus" role="status"></p>
+      <div class="engine-settings-actions">
+        <button type="button" id="engineSettingsClose">閉じる</button>
+        <button type="submit" id="engineSettingsSave" class="primary">保存</button>
+      </div>
+    </form>
     <p>つようら王11microの評価関数を、このブラウザに保管します。</p>
     <button id="modelDelete" type="button" hidden>評価関数を削除</button>
-    <form method="dialog"><button>閉じる</button></form>
   </dialog>
   <dialog class="model-download-overlay" id="modelDownloadOverlay" aria-labelledby="modelDownloadTitle">
     <progress id="modelDownloadProgress" class="model-download-bar" aria-label="評価関数のダウンロード進捗" hidden></progress>

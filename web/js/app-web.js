@@ -4,9 +4,9 @@ import { UsiEngine, MODEL, MODEL_BYTES, downloadModel } from "./engine.js?v=mode
 import { appendMove, currentLine, exportGame, importGame, newGame, positionCommand } from "./game.js";
 import { kifMove, kifPv, moveTarget } from "./shogi.js";
 import { DEFAULT_START_SFEN, parseSfen } from "./vendor/sfen.js";
-import { recordApi, RecordConflict } from "./record-api.js";
-import { openWorkspace } from "./workspace.js";
-import { displaySettings } from "./display-settings.js?v=engine-compat";
+import { recordApi, RecordConflict } from "./record-api.js?v=account-preferences";
+import { openWorkspace } from "./workspace.js?v=account-preferences";
+import { displaySettings } from "./display-settings.js?v=account-preferences";
 import { createDialogs } from "./dialogs.js";
 import { wireShareDialog } from "./share_dialog.js";
 import { HANDICAPS } from "./handicaps.js";
@@ -20,7 +20,9 @@ let analysisFrame = 0, liveNode = null, batchPosition = null;
 const changedScores = new Set();
 let cacheTimer, toastTimer, workspaceDirty = false, recordSave = null, flipped = false;
 let options = { showNext: true, showCandidates: true };
-let batchSeconds = 3;
+const DEFAULT_BATCH_SECONDS = 1;
+let batchSeconds = DEFAULT_BATCH_SECONDS;
+let preferencesWrite = Promise.resolve();
 const authChannel = new BroadcastChannel("shogi-analyzer-web-session");
 
 const node = () => game.nodes[game.current];
@@ -34,6 +36,13 @@ const graph = createEvalGraph($("evalGraph"), {
   jump,
   canSeek: () => !batch,
 });
+
+function savePreferences(changes) {
+  const write = preferencesWrite.then(() => records.savePreferences(changes));
+  // Keep writes in input order. A failed request must allow the user to retry.
+  preferencesWrite = write.catch(() => {});
+  return write;
+}
 
 function toast(message) {
   $("toast").textContent = message;
@@ -720,7 +729,11 @@ function wire() {
   window.addEventListener("resize", () => setMenuLoad(false));
   $("settingsBtn").onclick = () => dialogs.showDialog($("dlgSettings"));
   $("licenseBtn").onclick = () => { location.href = "/license"; };
-  $("engineSettingsBtn").onclick = () => $("modelDialog").showModal();
+  $("engineSettingsBtn").onclick = () => {
+    $("batchSeconds").value = batchSeconds;
+    $("engineSettingsStatus").textContent = "";
+    $("modelDialog").showModal();
+  };
   wireShareDialog({
     els: Object.fromEntries(["shareBtn", "dlgShare", "shareImg", "shareStatus", "shareText", "shareNative", "shareCopy",
       "shareNote", "shareSave", "shareX", "shareBsky"].map(id => [id, $(id)])),
@@ -730,12 +743,38 @@ function wire() {
     showDialog: dialogs.showDialog,
     toast: (_, message) => toast(message),
   });
-  $("batchSeconds").value = batchSeconds;
-  $("batchSeconds").onchange = () => {
-    batchSeconds = Math.min(120, Math.max(.5, Number($("batchSeconds").value) || 3));
-    $("batchSeconds").value = batchSeconds;
-    try { localStorage.setItem("shogi-wasm-batch-seconds", String(batchSeconds)); } catch {}
+  const secondsInput = $("batchSeconds");
+  const settingsStatus = $("engineSettingsStatus");
+  let pendingSeconds;
+  function saveBatchSeconds() {
+    const seconds = secondsInput.valueAsNumber;
+    if (pendingSeconds?.seconds === seconds) return pendingSeconds.saved;
+    const saved = savePreferences({ engine: { batchSeconds: seconds } })
+      .then(() => { batchSeconds = seconds; })
+      .finally(() => { if (pendingSeconds?.saved === saved) pendingSeconds = null; });
+    pendingSeconds = { seconds, saved };
+    return saved;
+  }
+  secondsInput.onchange = () => {
+    if (!secondsInput.validity.valid) return;
+    saveBatchSeconds().catch(error => { settingsStatus.textContent = error.message; });
   };
+  $("engineSettingsForm").onsubmit = async event => {
+    event.preventDefault();
+    const save = $("engineSettingsSave");
+    save.disabled = true;
+    settingsStatus.textContent = "保存しています…";
+    try {
+      await saveBatchSeconds();
+      $("modelDialog").close();
+      toast("エンジン設定を保存しました。");
+    } catch (error) {
+      settingsStatus.textContent = error.message;
+    } finally {
+      save.disabled = false;
+    }
+  };
+  $("engineSettingsClose").onclick = () => $("modelDialog").close();
   function openLoadMenu(open) {
     $("loadPop").hidden = !open;
     $("loadBtn").setAttribute("aria-expanded", String(open));
@@ -857,6 +896,7 @@ function wire() {
     showMultiPv();
     if (enabled) changePosition();
     scheduleCache();
+    savePreferences({ engine: { multipv: Number($("multipvSel").value) } }).catch(error => toast(error.message));
   };
   showMultiPv();
   $("analyzeAllBtn").onclick = () => {
@@ -877,6 +917,7 @@ function wire() {
   $("logout").onclick = async () => {
     try {
       await recordSave;
+      await preferencesWrite;
       await stopAnalysis();
       const response = await fetch("/auth/logout", { method: "POST" });
       if (!response.ok) throw new Error("ログアウトできませんでした。");
@@ -942,7 +983,12 @@ async function main() {
     toast("以前の端末内データの移行を完了できませんでした。 " + error.message);
   }
   if (!session) return;
-  workspace = await openWorkspace(records, store, session.account, toast);
+  const [loadedWorkspace, preferences] = await Promise.all([
+    openWorkspace(records, store, session.account, toast),
+    records.preferences().catch(error => { toast(error.message); return {}; }),
+  ]);
+  if (!session) return;
+  workspace = loadedWorkspace;
   let restored = workspace.state;
   if (!restored) {
     const [recent] = await records.list();
@@ -951,12 +997,13 @@ async function main() {
   game = restored?.game || newGame();
   revision = restored?.revision ?? null;
   flipped = restored?.flipped ?? false;
-  $("multipvSel").value = restored?.multipv ?? 1;
-  try { batchSeconds = Math.min(120, Math.max(.5, Number(localStorage.getItem("shogi-wasm-batch-seconds")) || 3)); } catch {}
+  $("multipvSel").value = preferences.engine?.multipv ?? restored?.multipv ?? 1;
+  batchSeconds = preferences.engine?.batchSeconds ?? DEFAULT_BATCH_SECONDS;
   board = createBoard(position, play, choosePromotion);
   if (flipped) board.flip();
   wire();
-  await displaySettings(board, value => { options = value; render(); });
+  await displaySettings(board, preferences.display, value => { options = value; render(); },
+    display => savePreferences({ display }).catch(error => toast(error.message)));
   $("app").hidden = false;
   board.layout();
   render();

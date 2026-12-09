@@ -1,6 +1,5 @@
 import { UI_THEMES, THEME_NAMES } from "./theme_catalog.js";
 
-const STORAGE_KEY = "shogi-wasm-display";
 const switches = {
   optLegal: "showLegal", optLastMove: "showLast", optBestMove: "showCandidates",
   optNextMove: "showNext", optArrowLabels: "showLabels",
@@ -18,17 +17,11 @@ function part(tag, className, text) {
   return item;
 }
 
-export async function displaySettings(board, onChange) {
+export async function displaySettings(board, saved, onChange, save) {
   const response = await fetch("/board-theme/config.json");
   if (!response.ok) throw new Error("盤と駒の設定を読み込めませんでした。");
   const config = await response.json();
-  let preferences = { ...defaults };
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    preferences = { ...preferences, ...saved };
-    if (saved?.showCoords === false && !saved?.coords) preferences.coords = "off";
-    delete preferences.showCoords;
-  } catch {}
+  const preferences = { ...defaults, ...saved };
 
   const groups = [
     ["uiThemeChoices", "uiTheme", UI_THEMES, theme => theme.id, theme => theme.name, (thumb, theme) => {
@@ -72,6 +65,7 @@ export async function displaySettings(board, onChange) {
 
   function update(key, value) {
     preferences[key] = value;
+    save({ [key]: value });
     return apply();
   }
 
@@ -93,7 +87,6 @@ export async function displaySettings(board, onChange) {
       button.setAttribute("role", "radio");
       button.setAttribute("aria-checked", String(selected));
     }
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(current)); } catch {}
     await board.theme(config.background_sets.find(item => item.name === current.boardTheme),
       config.piece_sets.find(item => item.name === current.pieceTheme), current);
     onChange(preferences);

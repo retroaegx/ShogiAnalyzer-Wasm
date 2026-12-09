@@ -132,3 +132,33 @@ def parse_workspace(body):
                     flipped=data["flipped"], multipv=data["multipv"])
     except (ValueError, KeyError, RecursionError):
         raise HTTPException(422, "invalid_workspace") from None
+
+
+def parse_preferences(body):
+    try:
+        data = json.loads(body.decode("utf-8"))
+        require(isinstance(data, dict) and data and set(data) <= {"engine", "display"})
+        if "engine" in data:
+            engine = data["engine"]
+            require(isinstance(engine, dict) and engine and set(engine) <= {"batchSeconds", "multipv"})
+            if "batchSeconds" in engine:
+                seconds = engine["batchSeconds"]
+                require(type(seconds) in (int, float) and 0.5 <= seconds <= 120 and seconds * 2 % 1 == 0)
+            if "multipv" in engine:
+                count = engine["multipv"]
+                require(type(count) is int and 1 <= count <= 5)
+        if "display" in data:
+            display = data["display"]
+            themes = {"uiTheme", "boardTheme", "pieceTheme"}
+            toggles = {"showLegal", "showLast", "showNext", "showCandidates", "showLabels"}
+            require(isinstance(display, dict) and display and set(display) <= themes | toggles | {"coords"})
+            for key, value in display.items():
+                if key in themes:
+                    require(isinstance(value, str) and re.fullmatch(r"[a-z0-9_-]{1,48}", value) is not None)
+                elif key == "coords":
+                    require(isinstance(value, str) and value in ("overlay", "outside", "off"))
+                else:
+                    require(type(value) is bool)
+        return data
+    except (ValueError, RecursionError):
+        raise HTTPException(422, "invalid_preferences") from None

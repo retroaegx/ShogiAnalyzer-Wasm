@@ -53,6 +53,27 @@ class RecordTests(TestCase):
         self.assertEqual(other_device.get(self.url).json(), {"game": self.game, "revision": 1})
         self.assertEqual(other_device.get("/api/games").json()[0]["id"], self.id)
 
+    def test_preferences_are_private_and_merge_only_changed_fields(self):
+        url = "/api/preferences"
+        alice, bob = self.client("alice"), self.client("bob")
+        self.assertEqual(self.client().get(url).status_code, 401)
+        self.assertEqual(self.client("bob", "alice").get(url).status_code, 403)
+        self.assertEqual(self.client("bob", "alice").patch(url, json={"engine": {"batchSeconds": 4}}).status_code, 403)
+        self.assertEqual(alice.patch(url, headers={"Origin": "https://example.org"},
+                                     json={"engine": {"batchSeconds": 4}}).status_code, 403)
+        for seconds in (False, 0, 1.3, 121):
+            self.assertEqual(alice.patch(url, json={"engine": {"batchSeconds": seconds}}).status_code, 422)
+        self.assertEqual(alice.patch(url, json={"display": {"showLegal": "false"}}).status_code, 422)
+        self.assertEqual(alice.get(url).json(), {})
+        self.assertEqual(alice.patch(url, json={"engine": {"batchSeconds": 2.5}}).status_code, 200)
+        self.assertEqual(alice.patch(url, json={"engine": {"multipv": 3},
+                                                "display": {"uiTheme": "sakura", "coords": "off"}}).status_code, 200)
+        self.assertEqual(alice.patch(url, json={"display": {"coords": "outside"}}).status_code, 200)
+        self.assertEqual(self.client("alice").get(url).json(),
+                         {"engine": {"batchSeconds": 2.5, "multipv": 3},
+                          "display": {"uiTheme": "sakura", "coords": "outside"}})
+        self.assertEqual(bob.get(url).json(), {})
+
     def test_revisions_protect_newer_saves_and_deletion_from_stale_clients(self):
         client = self.client("alice")
         self.assertEqual(client.put(self.url, json=self.game).status_code, 428)

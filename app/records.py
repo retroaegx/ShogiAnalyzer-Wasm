@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
-from .record_validation import parse_record, parse_workspace
+from .record_validation import parse_preferences, parse_record, parse_workspace
 
 MAX_RECORD_BYTES = 8 * 1024 * 1024
 MAX_ACCOUNT_BYTES = 128 * 1024 * 1024
@@ -56,6 +56,33 @@ class Records:
                     sequence INTEGER NOT NULL, document TEXT NOT NULL
                 ) WITHOUT ROWID
             """)
+
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS preferences (
+                    account TEXT PRIMARY KEY, document TEXT NOT NULL
+                ) WITHOUT ROWID
+            """)
+
+    @staticmethod
+    def read_preferences(db, account):
+        row = db.execute("SELECT document FROM preferences WHERE account = ?", (account,)).fetchone()
+        return json.loads(row["document"]) if row else {}
+
+    def preferences(self, account):
+        with self.connect() as db:
+            return self.read_preferences(db, account)
+
+    def save_preferences(self, account, changes):
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            preferences = self.read_preferences(db, account)
+            for group, fields in changes.items():
+                preferences.setdefault(group, {}).update(fields)
+            db.execute("""
+                INSERT INTO preferences VALUES (?, ?)
+                ON CONFLICT(account) DO UPDATE SET document=excluded.document
+            """, (account, json.dumps(preferences, separators=(",", ":"))))
+        return preferences
 
     def session_revoked(self, signature):
         with self.connect() as db:
@@ -255,6 +282,16 @@ def make_router(records, user, origin):
         owner = await run_in_threadpool(lambda: account(request, write=True))
         body = await read_json_body(request, MAX_RECORD_BYTES + 1024)
         return await run_in_threadpool(lambda: records.save_workspace(owner, parse_workspace(body)))
+
+    @routes.get("/api/preferences")
+    def get_preferences(request: Request):
+        return records.preferences(account(request))
+
+    @routes.patch("/api/preferences")
+    async def patch_preferences(request: Request):
+        owner = await run_in_threadpool(lambda: account(request, write=True))
+        body = await read_json_body(request, 2048)
+        return await run_in_threadpool(lambda: records.save_preferences(owner, parse_preferences(body)))
 
     routes.include_router(router)
     return routes

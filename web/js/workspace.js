@@ -1,4 +1,4 @@
-import { RecordConflict } from "./record-api.js";
+import { RecordConflict } from "./record-api.js?v=account-preferences";
 
 const KEEPALIVE_LIMIT = 60_000;
 
