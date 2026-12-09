@@ -24,24 +24,10 @@ export async function openStore() {
     });
   }
   return {
-    async list(account) {
-      const games = await requestResult(db.transaction("games").objectStore("games").index("account").getAll(account));
-      return games.filter(item => item.expiresAt > Date.now()).sort((a, b) => b.savedAt - a.savedAt);
+    legacyGames(account) {
+      return requestResult(db.transaction("games").objectStore("games").index("account").getAll(account));
     },
-    purgeExpired() {
-      const now = Date.now();
-      return write("games", (store) => {
-        const request = store.openCursor();
-        request.onsuccess = () => {
-          const cursor = request.result;
-          if (!cursor) return;
-          if (cursor.value.expiresAt <= now) cursor.delete();
-          cursor.continue();
-        };
-      });
-    },
-    save(record) { return write("games", store => store.put(record)); },
-    deleteGame(account, id) { return write("games", store => store.delete([account, id])); },
+    forgetLegacy(account, id) { return write("games", store => store.delete([account, id])); },
     getModel(id) { return requestResult(db.transaction("models").objectStore("models").get(id)); },
     saveModel(id, files) { return write("models", store => store.put(files, id)); },
     deleteModel(id) { return write("models", store => store.delete(id)); },

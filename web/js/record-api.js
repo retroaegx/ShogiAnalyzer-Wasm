@@ -1,0 +1,34 @@
+export class RecordConflict extends Error {
+  constructor() { super("別のタブや端末で棋譜が更新されました。棋譜一覧から開き直してください。"); }
+}
+
+export function recordApi(account, onSignOut) {
+  async function request(path = "", options) {
+    const response = await fetch("/api/games" + path, {
+      ...options, cache: "no-store",
+      headers: { "X-Shogi-Account": account, ...options?.headers },
+    });
+    if (response.status === 401 || response.status === 403) {
+      onSignOut();
+      throw new Error("ログインをやり直してください。");
+    }
+    if (response.status === 412) throw new RecordConflict();
+    if (response.status === 413) throw new Error("棋譜と解析結果が保存サイズの上限（8MB）を超えています。");
+    if (!response.ok) throw new Error("サーバーの棋譜を読み込み、または保存できませんでした。");
+    return response.json();
+  }
+
+  return {
+    list: () => request(),
+    get: id => request("/" + encodeURIComponent(id)),
+    save: (game, revision = null) => request("/" + encodeURIComponent(game.id), {
+      method: "PUT", body: JSON.stringify(game), headers: {
+        "Content-Type": "application/json",
+        ...(revision === null ? { "If-None-Match": "*" } : { "If-Match": `"${revision}"` }),
+      },
+    }),
+    delete: (id, revision) => request("/" + encodeURIComponent(id), {
+      method: "DELETE", headers: { "If-Match": `"${revision}"` },
+    }),
+  };
+}

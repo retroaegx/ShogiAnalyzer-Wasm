@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "instance" / "config.json"
+RECORDS = CONFIG.with_name("records.sqlite3")
 RUNTIME = ROOT / ".runtime"
 
 

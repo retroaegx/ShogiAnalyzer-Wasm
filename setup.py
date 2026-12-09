@@ -30,10 +30,7 @@ def main():
     secret = getpass.getpass("Google OAuth クライアント シークレット: ").strip()
     if not secret:
         raise ValueError("クライアント シークレットが必要です。")
-    days = int(input("棋譜・解析キャッシュの保持日数 [7]: ").strip() or "7")
-    if not 1 <= days <= 365:
-        raise ValueError("保持日数は1〜365日で入力してください。")
-    config = dict(origin=public, client_id=client, client_secret=secret, cache_days=days,
+    config = dict(origin=public, client_id=client, client_secret=secret,
                   key=previous.get("key") or secrets.token_hex(32))
     CONFIG.parent.mkdir(mode=0o700, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=CONFIG.parent, delete=False, mode="w", encoding="utf-8") as output:

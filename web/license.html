@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="ja">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ライセンス | ShogiAnalyzer Web</title><link rel="stylesheet" href="/style.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ライセンス | ShogiAnalyzer Wasm</title><link rel="stylesheet" href="/style.css"></head>
 <body class="simple-page">
   <main class="panel license">
     <a href="/">アプリへ戻る</a><h1>ライセンスとデータの扱い</h1>
-    <h2>ShogiAnalyzer Web</h2>
+    <h2>ShogiAnalyzer Wasm</h2>
     <p>Copyright © 2026 retroaegx。画面・棋譜ロジック・認証アプリのコードは <a href="/license/mit.txt">MIT License</a> です。盤・駒の画像はShogiAnalyzer由来の自作・AI生成素材です。</p>
     <h2>やねうら王</h2>
     <p>やねうらお・やねうら王プロジェクト。運営環境の初回セットアップで公式ソースを取得し、独立したUSIエンジンをGPLv3でビルドします。ブラウザで稼働し、画面は標準のUSIで通信します。</p>
@@ -14,7 +14,7 @@
     <p><a href="https://yaneurao.fanbox.cc/posts/12761272">作者の配布・利用条件</a> · <a href="/license/model.txt">MIT License全文</a> · <a href="https://github.com/retroaegx/ShogiAnalyzer-Web-Models">GitHubミラー</a></p>
     <h2>Googleログインと棋譜の保存</h2>
     <p>ログイン時にGoogleのIDトークンをサーバーで検証します。氏名、メールアドレス、GoogleのアカウントIDやトークンを保存しません。アプリ専用の仮名IDと期限を持つ署名付きCookieをログインに使います。</p>
-    <p>棋譜・解析結果はこのブラウザに保存し、次に同じGoogleアカウントでログインしたときに期限内のデータを開けます。キャッシュは別のブラウザと同期されません。評価関数は同じブラウザ内のアカウントで共用します。</p>
+    <p>棋譜と解析結果はアプリ専用IDごとにサーバーへ保存します。自分で削除するまで、同じGoogleアカウントでPCやスマホから開けます。評価関数はブラウザ内に保存し、同じブラウザ内のアカウントで共用します。</p>
   </main>
 </body>
 </html>

@@ -4,12 +4,12 @@ import { UsiEngine, MODEL, downloadModel } from "./engine.js";
 import { appendMove, currentLine, exportGame, importGame, newGame, positionCommand } from "./game.js";
 import { kifMove, kifPv, moveTarget } from "./shogi.js";
 import { DEFAULT_START_SFEN, parseSfen } from "./vendor/sfen.js";
+import { recordApi, RecordConflict } from "./record-api.js";
 
 const $ = id => document.getElementById(id);
-const daysMs = 86400000;
-let session, store, game, board;
+let session, store, records, game, board, revision = null;
 let engine, loading = false, enabled = false, batch = false, busy = false, generation = 0;
-let cacheTimer, toastTimer;
+let cacheTimer, toastTimer, dirty = false, writeInProgress = false, saving = Promise.resolve();
 const authChannel = new BroadcastChannel("shogi-analyzer-web-session");
 
 const node = () => game.nodes[game.current];
@@ -30,6 +30,7 @@ function sessionActive() {
 
 function leave() {
   session = null;
+  dirty = false;
   document.querySelector(".workspace").hidden = true;
   engine?.close();
   location.replace("/login");
@@ -210,23 +211,37 @@ function render() {
 }
 
 function scheduleCache() {
+  dirty = true;
   clearTimeout(cacheTimer);
   cacheTimer = setTimeout(() => save(false).catch(error => toast(error.message)), 600);
 }
 
-async function save(show) {
-  if (!sessionActive()) return;
-  const now = Date.now();
-  await store.save({ account: session.account, id: game.id, game: structuredClone(game),
-    savedAt: now, expiresAt: now + daysMs * session.cacheDays });
-  if (show) toast("このブラウザに保存しました。");
+function save(show) {
+  clearTimeout(cacheTimer);
+  const task = saving.catch(() => {}).then(async () => {
+    if (!sessionActive() || !show && !dirty) return;
+    const document = structuredClone(game);
+    dirty = false;
+    writeInProgress = true;
+    try {
+      const result = await records.save(document, revision);
+      revision = result.revision;
+      if (show) toast("サーバーに保存しました。");
+    } catch (error) {
+      dirty = Boolean(session);
+      throw error;
+    } finally { writeInProgress = false; }
+  });
+  saving = task;
+  return task;
 }
 
-async function loadGame(next) {
+function loadGame(next, recordRevision = null) {
   clearTimeout(cacheTimer);
   game = next;
+  revision = recordRevision;
+  dirty = false;
   changePosition();
-  scheduleCache();
 }
 
 async function runAnalysis() {
@@ -245,12 +260,15 @@ async function runAnalysis() {
         if (target !== generation) return;
         scores.set(info.index, info);
         data.evals[id] = [...scores.values()].sort((a, b) => a.index - b.index);
+        scheduleCache();
         renderAnalysis();
       });
-      if (scores.size) scheduleCache();
     }
-    if (target === generation) $("engineStatus").textContent = analyzingAll ? "全解析が完了しました。" :
-      `解析完了 · 深さ ${linesFor(game.current)[0]?.depth ?? "—"}`;
+    if (target === generation) {
+      try { await save(false); } catch (error) { toast(error.message); }
+      if (target === generation) $("engineStatus").textContent = analyzingAll ? "全解析が完了しました。" :
+        `解析完了 · 深さ ${linesFor(game.current)[0]?.depth ?? "—"}`;
+    }
   } catch (error) {
     failed = true;
     enabled = false;
@@ -267,7 +285,7 @@ async function runAnalysis() {
 }
 
 async function initEngine(download) {
-  if (loading || engine || !session.engineReady || !sessionActive()) return;
+  if (loading || engine || !sessionActive() || !session.engineReady) return;
   loading = true;
   prepared();
   try {
@@ -295,27 +313,48 @@ async function initEngine(download) {
 
 async function library() {
   if (!sessionActive()) return;
-  await store.purgeExpired();
+  const items = await records.list();
   const list = $("library");
   list.replaceChildren();
-  const items = await store.list(session.account);
   for (const item of items) {
     const row = document.createElement("li");
-    row.append(button(item.game.title, () => { $("libraryDialog").close(); loadGame(item.game); }),
-      button("削除", async () => {
-        if (!sessionActive()) return;
-        if (item.id === game.id) clearTimeout(cacheTimer);
-        await store.deleteGame(session.account, item.id);
-        if (item.id === game.id) {
-          game = newGame();
-          changePosition();
+    row.append(button(item.title, async () => {
+      try {
+        await save(false);
+      } catch (error) {
+        if (!(error instanceof RecordConflict) || !window.confirm("未保存の変更を破棄して、サーバーの棋譜を開きますか？")) {
+          toast(error.message);
+          return;
         }
-        row.remove();
+      }
+      try {
+        const data = await records.get(item.id);
+        loadGame(data.game, data.revision);
+        $("libraryDialog").close();
+      } catch (error) { toast(error.message); }
+    }),
+      button("削除", async () => {
+        if (!sessionActive() || !window.confirm("この棋譜と解析結果をサーバーから削除しますか？")) return;
+        try {
+          if (item.id === game.id) {
+            clearTimeout(cacheTimer);
+            generation++;
+            enabled = batch = false;
+            engine?.stop();
+            await saving.catch(() => {});
+          }
+          await records.delete(item.id, item.id === game.id ? revision : item.revision);
+          if (item.id === game.id) loadGame(newGame());
+          row.remove();
+        } catch (error) {
+          prepared();
+          toast(error.message);
+        }
       }));
     list.append(row);
   }
   if (!items.length) list.textContent = "保存した棋譜はありません。";
-  $("cachePolicy").textContent = `このブラウザに保存 · 最終保存から ${session.cacheDays} 日間`;
+  $("cachePolicy").textContent = "このアカウントの棋譜をサーバーに保存（期限なし）";
   $("libraryDialog").showModal();
 }
 
@@ -333,7 +372,11 @@ function wire() {
   };
   $("title").oninput = event => { game.title = event.target.value; scheduleCache(); };
   $("comment").oninput = event => { node().comment = event.target.value; scheduleCache(); };
-  $("newGame").onclick = async () => { if (sessionActive()) { await save(false); await loadGame(newGame()); } };
+  $("newGame").onclick = async () => {
+    try {
+      if (sessionActive()) { await save(false); loadGame(newGame()); }
+    } catch (error) { toast(error.message); }
+  };
   $("saveGame").onclick = () => save(true).catch(error => toast(error.message));
   $("openLibrary").onclick = () => library().catch(error => toast(error.message));
   $("openImport").onclick = () => { $("importError").textContent = ""; $("importDialog").showModal(); };
@@ -349,7 +392,8 @@ function wire() {
       }
       const imported = importGame(text);
       await save(false);
-      await loadGame(imported);
+      loadGame(imported);
+      scheduleCache();
       $("importDialog").close();
       $("importFile").value = "";
       $("importText").value = "";
@@ -408,6 +452,12 @@ function wire() {
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") byPly(event.key === "ArrowLeft" ? -1 : 1);
     if (event.code === "Space") { event.preventDefault(); if (!event.repeat) $("toggleAnalysis").click(); }
   });
+  window.addEventListener("beforeunload", event => {
+    if (!dirty && !writeInProgress) return;
+    event.preventDefault();
+    event.returnValue = true;
+  });
+  window.addEventListener("online", () => { if (dirty) scheduleCache(); });
   new ResizeObserver(renderGraph).observe($("graph"));
 }
 
@@ -416,17 +466,29 @@ async function main() {
   if (response.status === 401) { leave(); return; }
   if (!response.ok) throw new Error("ログイン状態を確認できませんでした。");
   session = await response.json();
-  store = await openStore();
-  await store.purgeExpired();
-  const [recent] = await store.list(session.account);
-  game = recent?.game || newGame();
+  records = recordApi(session.account, leave);
+  try {
+    store = await openStore();
+    for (const entry of await store.legacyGames(session.account)) {
+      try {
+        await records.save(entry.game);
+      } catch (error) {
+        if (!(error instanceof RecordConflict)) throw error;
+      }
+      await store.forgetLegacy(session.account, entry.id);
+    }
+  } catch (error) {
+    toast("以前の端末内データの移行を完了できませんでした。 " + error.message);
+  }
+  if (!session) return;
+  const [recent] = await records.list();
+  const saved = recent ? await records.get(recent.id) : null;
+  game = saved?.game || newGame();
+  revision = saved?.revision ?? null;
   board = createBoard(position, play, choosePromotion);
   wire();
   document.querySelector(".workspace").hidden = false;
   render();
-  setInterval(() => {
-    if (sessionActive()) store.purgeExpired().catch(() => {});
-  }, 60000);
   setTimeout(sessionActive, Math.max(0, session.expiresAt - Date.now()));
   window.addEventListener("pageshow", async event => {
     if (event.persisted) { document.querySelector(".workspace").hidden = true; location.reload(); }
@@ -434,7 +496,11 @@ async function main() {
   authChannel.onmessage = event => { if (event.data === "logout") leave(); };
   window.addEventListener("focus", () => validateSession().catch(() => {}));
   if (!session.engineReady) $("engineStatus").textContent = "運営環境でやねうら王Wasmの初回ビルドが必要です。";
-  else initEngine(false);
+  else if (store) initEngine(false);
+  else {
+    $("modelDownload").disabled = true;
+    $("engineStatus").textContent = "ブラウザの保存領域を利用できません。";
+  }
 }
 
 main().catch(error => toast(error.message));

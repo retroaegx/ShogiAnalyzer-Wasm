@@ -1,3 +1,5 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
@@ -8,12 +10,15 @@ from app.auth import GoogleLogin, SESSION_AGE
 from app.main import create_app, FLOW, SESSION
 
 CONFIG = dict(origin="https://app.example", client_id="test.apps.googleusercontent.com",
-              client_secret="not-a-real-secret", cache_days=7, key="a2" * 32)
+              client_secret="not-a-real-secret", key="a2" * 32)
 
 
 class GoogleLoginTests(TestCase):
     def setUp(self):
-        self.client = TestClient(create_app(CONFIG), base_url=CONFIG["origin"], follow_redirects=False)
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.client = TestClient(create_app(CONFIG, Path(folder.name) / "records.sqlite3"),
+                                 base_url=CONFIG["origin"], follow_redirects=False)
         self.auth = GoogleLogin(CONFIG)
 
     def test_protected_resource_and_logout(self):

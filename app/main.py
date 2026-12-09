@@ -7,14 +7,15 @@ from google.auth.exceptions import GoogleAuthError
 from requests import RequestException
 
 from .auth import GoogleLogin, AUTHORIZE, FLOW_AGE, SESSION_AGE
-from .config import ROOT, RUNTIME, load
+from .config import RECORDS, ROOT, RUNTIME, load
+from .records import Records, make_router
 
 WEB = ROOT / "web"
 SESSION = "shogi_session"
 FLOW = "shogi_google_flow"
 
 
-def create_app(config=None):
+def create_app(config=None, records_path=RECORDS):
     config = config or load()
     auth = GoogleLogin(config)
     secure = config["origin"].startswith("https://")
@@ -22,6 +23,8 @@ def create_app(config=None):
 
     def user(request):
         return auth.unseal("session", request.cookies.get(SESSION))
+
+    app.include_router(make_router(Records(records_path), user, config["origin"]))
 
     def cookie(response, name, value, age):
         response.set_cookie(name, value, max_age=age, httponly=True, secure=secure, samesite="lax")
@@ -84,7 +87,7 @@ def create_app(config=None):
         if not current:
             return JSONResponse({"error": "sign_in_required"}, status_code=401)
         return {"account": current["account"], "expiresAt": current["exp"] * 1000,
-                "cacheDays": config["cache_days"], "engineReady": (RUNTIME / "yaneuraou.wasm").is_file()}
+                "engineReady": (RUNTIME / "yaneuraou.wasm").is_file()}
 
     @app.get("/")
     @app.get("/index.html")
