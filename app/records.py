@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
 from .record_validation import parse_preferences, parse_record, parse_workspace
+from .shares import MAX_SHARE_REQUEST, create_share, share_card, share_page
 
 MAX_RECORD_BYTES = 8 * 1024 * 1024
 MAX_ACCOUNT_BYTES = 128 * 1024 * 1024
@@ -62,6 +63,16 @@ class Records:
                     account TEXT PRIMARY KEY, document TEXT NOT NULL
                 ) WITHOUT ROWID
             """)
+
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS shares (
+                    id TEXT PRIMARY KEY, account TEXT NOT NULL, created INTEGER NOT NULL,
+                    fingerprint BLOB NOT NULL, document TEXT NOT NULL, card BLOB NOT NULL
+                ) WITHOUT ROWID
+            """)
+            db.execute("CREATE INDEX IF NOT EXISTS shares_account_created ON shares(account, created DESC)")
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS shares_account_content ON shares(account, fingerprint)")
+            db.execute("CREATE INDEX IF NOT EXISTS shares_created ON shares(created DESC)")
 
     @staticmethod
     def read_preferences(db, account):
@@ -292,6 +303,20 @@ def make_router(records, user, origin):
         owner = await run_in_threadpool(lambda: account(request, write=True))
         body = await read_json_body(request, 2048)
         return await run_in_threadpool(lambda: records.save_preferences(owner, parse_preferences(body)))
+
+    @routes.post("/api/shares", status_code=201)
+    async def publish_share(request: Request):
+        owner = await run_in_threadpool(lambda: account(request, write=True))
+        body = await read_json_body(request, MAX_SHARE_REQUEST)
+        return await run_in_threadpool(create_share, records, owner, body)
+
+    @routes.api_route("/s/{sid}", methods=["GET", "HEAD"])
+    def shared_position(sid: str):
+        return share_page(records, origin, sid)
+
+    @routes.api_route("/s/{sid}/card.jpg", methods=["GET", "HEAD"])
+    def shared_card(sid: str):
+        return share_card(records, sid)
 
     routes.include_router(router)
     return routes

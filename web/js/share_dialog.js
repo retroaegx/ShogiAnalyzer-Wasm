@@ -1,111 +1,169 @@
-export function wireShareDialog({ els, getPayload, renderImage, showDialog, toast }) {
-  let shareBlob = null;
-  let shareSeq = 0;
+const canvasBlob = (canvas, type, quality) => new Promise((resolve, reject) => {
+  canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("画像を作成できませんでした。")), type, quality);
+});
 
-  const canShareFiles = () => {
+async function encodeImage(canvas) {
+  const blob = await canvasBlob(canvas, "image/jpeg", .86);
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(",", 2)[1]);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+export function wireShareDialog({ els, getPayload, renderImage, publish, showDialog, toast }) {
+  let prepared, imageUrl, sequence = 0;
+  const buttons = [els.shareLink, els.shareSave, els.shareCopy, els.shareNative, els.shareX, els.shareBsky];
+  const canCopyImage = () => Boolean(navigator.clipboard?.write && typeof ClipboardItem !== "undefined");
+  function canShareImage() {
     try {
-      return Boolean(navigator.canShare?.({ files: [new File([""], "a.png", { type: "image/png" })] }));
-    } catch {
-      return false;
-    }
-  };
+      return Boolean(navigator.canShare?.({ files: [new File([], "shogi.png", { type: "image/png" })] }));
+    } catch { return false; }
+  }
 
   async function openShare() {
     const payload = getPayload();
     if (!payload) return;
-    const seq = ++shareSeq;
-    shareBlob = null;
-    els.shareImg.hidden = true;
+    const id = ++sequence;
+    prepared = null;
+    els.shareImg.hidden = els.shareNote.hidden = els.shareLinkOption.hidden = true;
     els.shareStatus.hidden = false;
     els.shareStatus.textContent = "画像を作成しています…";
-    els.shareText.value = [payload.title, payload.eval].filter(Boolean).join("　");
-    els.shareNative.hidden = !canShareFiles();
+    els.shareText.value = [payload.title, payload.evaluation].filter(Boolean).join("　");
+    els.shareNative.hidden = !canShareImage();
     els.shareCopy.hidden = !canCopyImage();
-    els.shareNote.hidden = true;
-    for (const b of [els.shareSave, els.shareCopy, els.shareNative, els.shareX, els.shareBsky]) b.disabled = true;
+    els.shareWithLink.checked = true;
+    els.shareLink.hidden = !navigator.clipboard?.writeText;
+    buttons.forEach(button => { button.disabled = true; });
     showDialog(els.dlgShare);
     try {
-      const blob = await renderImage();
-      if (seq !== shareSeq) return;
-      if (!blob) throw new Error("局面の画像を作成できませんでした");
-      shareBlob = blob;
-      const old = els.shareImg.src;
-      els.shareImg.src = URL.createObjectURL(blob);
-      if (old.startsWith("blob:")) URL.revokeObjectURL(old);
+      const canvas = await renderImage(payload);
+      const blob = await canvasBlob(canvas, "image/png");
+      if (id !== sequence) return;
+      prepared = { canvas, blob, payload };
+      if (imageUrl) URL.revokeObjectURL(imageUrl);
+      imageUrl = URL.createObjectURL(blob);
+      els.shareImg.src = imageUrl;
       els.shareImg.hidden = false;
       els.shareStatus.hidden = true;
-      els.shareSave.disabled = false;
-      els.shareCopy.disabled = !canCopyImage();
-      for (const b of [els.shareNative, els.shareX, els.shareBsky]) b.disabled = false;
-      els.shareNote.textContent = "X・Blueskyの投稿画面に、コピーした画像を貼り付けるか、保存した画像を添付してください。";
-      els.shareNote.hidden = false;
-    } catch (e) {
-      if (seq === shareSeq) els.shareStatus.textContent = `画像を作成できませんでした（${e.message || e}）`;
+      els.shareLinkOption.hidden = false;
+      buttons.forEach(button => { button.disabled = false; });
+      describe();
+    } catch (error) {
+      if (id === sequence) els.shareStatus.textContent = error.message || "画像を作成できませんでした。";
     }
   }
 
-  function shareFileName() {
-    const d = new Date();
-    const p = (n) => String(n).padStart(2, "0");
-    return `shogi_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.png`;
+  function describe() {
+    els.shareNote.hidden = false;
+    els.shareNote.textContent = els.shareWithLink.checked
+      ? "公開リンクは誰でも開けます。共有するのは、表示中の局面と画像です。古いリンクは公開件数の上限により削除される場合があります。"
+      : "投稿画面で画像を貼り付けるか、保存した画像を添付してください。";
   }
 
-  function saveShareImage() {
-    if (!shareBlob) return;
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(shareBlob);
-    a.download = shareFileName();
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  function name() {
+    return `shogi_${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.png`;
   }
 
-  // writing a picture to the clipboard: https or localhost only
-  const canCopyImage = () => window.isSecureContext && Boolean(navigator.clipboard?.write) && typeof ClipboardItem !== "undefined";
+  function saveImage({ blob }) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = name();
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  }
 
-  async function copyShareImage() {
+  async function copyImage({ blob }) {
     if (!canCopyImage()) return false;
     try {
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": shareBlob })]);
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
       return true;
-    } catch {
-      return false;
-    }
+    } catch { return false; }
   }
 
-  /**
-   * Open the site's post screen with the text and the share link; the site shows the picture as the
-   * link's card. Without a public address the picture goes in through the clipboard (or a saved file).
-   */
-  async function postShare(site) {
-    if (!shareBlob) return;
+  function publicUrl(share) {
+    share.publication ??= encodeImage(share.canvas)
+      .then(image => publish({ ...share.payload, image }))
+      .then(({ path }) => new URL(path, location.origin).href)
+      .catch(error => { share.publication = null; throw error; });
+    return share.publication;
+  }
+
+  function intent(site, text, url) {
+    const postText = url && site !== "x" ? [text, url].filter(Boolean).join("\n") : text;
+    const params = new URLSearchParams({ text: postText });
+    if (url && site === "x") params.set("url", url);
+    return (site === "x" ? "https://x.com/intent/post?" : "https://bsky.app/intent/compose?") + params;
+  }
+
+  async function post(site) {
+    const share = prepared;
+    if (!share) return;
     const text = els.shareText.value.trim();
-    const url = site === "x" ? `https://x.com/intent/post?text=${encodeURIComponent(text)}` : `https://bsky.app/intent/compose?text=${encodeURIComponent(text)}`;
-    window.open(url, "_blank", "noopener");
-    const copied = await copyShareImage();
-    if (!copied) saveShareImage();
-    toast("info", copied ? "画像をコピーしました。投稿画面に貼り付けてください。" : "画像を保存しました。投稿画面で添付してください。", 7000);
-  }
+    if (!els.shareWithLink.checked) {
+      window.open(intent(site, text), "_blank", "noopener");
+      const copied = await copyImage(share);
+      if (!copied) saveImage(share);
+      toast(copied ? "画像をコピーしました。投稿画面に貼り付けてください。" : "画像を保存しました。投稿画面で添付してください。");
+      return;
+    }
 
-  /** Phone / tablet: the system share sheet, with the picture attached (X / Bluesky apps). */
-  async function shareNatively() {
-    if (!shareBlob) return;
+    // Reserve the window while the user gesture is active, then navigate after publishing.
+    const tab = window.open("about:blank", "_blank");
+    if (!tab) { els.shareNote.textContent = "投稿画面を開けませんでした。「リンクをコピー」も使えます。"; return; }
+    tab.opener = null;
+    els.shareNote.textContent = "公開リンクを作成しています…";
     try {
-      await navigator.share({ files: [new File([shareBlob], shareFileName(), { type: "image/png" })], text: els.shareText.value.trim() });
-    } catch (e) {
-      if (e?.name !== "AbortError") toast("error", "共有できませんでした");
+      tab.location.replace(intent(site, text, await publicUrl(share)));
+      if (share === prepared) describe();
+    } catch {
+      tab.close();
+      if (share === prepared) els.shareNote.textContent = "公開リンクを作成できませんでした。もう一度お試しください。";
     }
   }
 
-    els.shareBtn.addEventListener("click", openShare);
-    els.shareSave.addEventListener("click", saveShareImage);
-    els.shareCopy.addEventListener("click", async () => {
-      if (!shareBlob) return;
-      if (await copyShareImage()) toast("info", "画像をコピーしました");
-      else toast("error", "画像をコピーできませんでした");
-    });
-    els.shareNative.addEventListener("click", shareNatively);
-    els.shareX.addEventListener("click", () => postShare("x"));
-    els.shareBsky.addEventListener("click", () => postShare("bsky"));
+  els.shareBtn.onclick = openShare;
+  els.shareWithLink.onchange = describe;
+  els.shareSave.onclick = () => { if (prepared) saveImage(prepared); };
+  els.shareCopy.onclick = async () => {
+    if (!prepared) return;
+    toast(await copyImage(prepared) ? "画像をコピーしました。" : "画像をコピーできませんでした。");
+  };
+  els.shareLink.onclick = async () => {
+    const share = prepared;
+    if (!share) return;
+    const url = publicUrl(share);
+    try {
+      if (typeof ClipboardItem !== "undefined") {
+        await navigator.clipboard.write([new ClipboardItem({ "text/plain": url.then(text => new Blob([text], { type: "text/plain" })) })]);
+      } else await navigator.clipboard.writeText(await url);
+      toast("公開リンクをコピーしました。");
+    } catch {
+      try {
+        const link = await url;
+        if (share === prepared) {
+          const input = document.createElement("input");
+          input.className = "field";
+          input.readOnly = true;
+          input.setAttribute("aria-label", "公開リンク");
+          input.value = link;
+          els.shareNote.replaceChildren(input);
+          input.select();
+        }
+      } catch {
+        if (share === prepared) els.shareNote.textContent = "公開リンクを作成できませんでした。";
+      }
+    }
+  };
+  els.shareNative.onclick = async () => {
+    if (!prepared) return;
+    try {
+      await navigator.share({ files: [new File([prepared.blob], name(), { type: "image/png" })], text: els.shareText.value.trim() });
+    } catch (error) {
+      if (error.name !== "AbortError") toast("共有できませんでした。");
+    }
+  };
+  els.shareX.onclick = () => post("x");
+  els.shareBsky.onclick = () => post("bluesky");
 }

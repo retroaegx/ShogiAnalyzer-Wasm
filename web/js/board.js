@@ -1,9 +1,10 @@
 import { HAND_ORDER, PIECE_JA, canPromote, legalDrops, legalMovesFrom, moveTarget, mustPromote } from "./shogi.js";
 import { buildUsiDrop, buildUsiMove } from "./vendor/usi.js";
-import { createBoardLayout } from "./board-layout.js?v=ui-parity";
+import { createBoardLayout } from "./board-layout.js?v=shared-position";
 import { createBoardOverlay } from "./board-overlay.js";
+import { makeShareImage } from "./share-image.js";
 
-export function createBoard(getPosition, chooseMove, choosePromotion) {
+export function createBoard(getPosition, chooseMove, choosePromotion, { shared = false } = {}) {
   const els = Object.fromEntries(["board", "boardArea", "boardStage", "boardBg", "boardGrid", "coordFiles",
     "coordRanks", "boardOverlay", "miniEval"].map(id => [id, document.getElementById(id)]));
   els.navbar = document.querySelector(".navbar");
@@ -33,7 +34,7 @@ export function createBoard(getPosition, chooseMove, choosePromotion) {
   const layout = createBoardLayout(els, geom => {
     geometry = geom;
     drawOverlay(geometry, specs, getPosition());
-  });
+  }, { shared });
 
   function pieceImage(type, owner, onBoard = false) {
     const image = new Image();
@@ -97,30 +98,6 @@ export function createBoard(getPosition, chooseMove, choosePromotion) {
     element.className = "ind " + className;
     element.setAttribute("aria-hidden", "true");
     return element;
-  }
-
-  function captureImage() {
-    const canvas = document.createElement("canvas");
-    const { natW, natH, xs, ys } = geometry;
-    canvas.width = natW;
-    canvas.height = natH;
-    const context = canvas.getContext("2d");
-    context.drawImage(els.boardBg, 0, 0, natW, natH);
-    squares.forEach((square, index) => {
-      const piece = square.querySelector(".piece, .piece-wrap .outline");
-      if (!piece?.naturalWidth) return;
-      const row = Math.floor(index / 9), col = index % 9;
-      const width = (xs[col + 1] - xs[col]) * .94;
-      const height = (ys[row + 1] - ys[row]) * .94;
-      const scale = Math.min(width / piece.naturalWidth, height / piece.naturalHeight);
-      const w = piece.naturalWidth * scale, h = piece.naturalHeight * scale;
-      context.save();
-      context.translate((xs[col + 1] + xs[col]) / 2, (ys[row + 1] + ys[row]) / 2);
-      if (piece.closest(".gote")) context.rotate(Math.PI);
-      context.drawImage(piece, -w / 2, -h / 2, w, h);
-      context.restore();
-    });
-    return new Promise(resolve => canvas.toBlob(resolve, "image/png"));
   }
 
   function render() {
@@ -215,7 +192,9 @@ export function createBoard(getPosition, chooseMove, choosePromotion) {
   return {
     update(move) { last = moveTarget(move); selection = null; drag = null; render(); },
     setOverlay(value) { specs = value; drawOverlay(geometry, specs, getPosition()); },
-    captureImage,
+    captureImage(header) {
+      return makeShareImage({ ...header, geometry, squares, hands, coordinates, background: els.boardBg, overlay: els.boardOverlay });
+    },
     flip() { flipped = !flipped; renderCoordinates(); render(); },
     async theme(background, pieceSet, options) {
       const reloadBoard = els.boardBg.getAttribute("src") !== background.background;

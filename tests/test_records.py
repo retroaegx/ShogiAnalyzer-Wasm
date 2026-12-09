@@ -1,4 +1,6 @@
+from base64 import b64encode
 from contextlib import closing
+from io import BytesIO
 import json
 from pathlib import Path
 import sqlite3
@@ -8,6 +10,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from app.auth import GoogleLogin, SESSION_AGE
 from app.main import create_app, SESSION
@@ -146,3 +149,36 @@ class RecordTests(TestCase):
         self.assertEqual(alice.delete(self.url, headers={"If-Match": '"1"'}).status_code, 200)
         self.assertEqual(alice.get(workspace).json(), {"version": 3, "state": None})
         self.assertEqual(alice.put(workspace, json={**changed, "sequence": 4}).status_code, 412)
+
+
+    def test_share_exposes_only_snapshot_and_serves_a_crawler_image(self):
+        image = BytesIO()
+        Image.new("RGB", (1160, 872), "#112721").save(image, "JPEG")
+        body = dict(sfen=START, flipped=False, lastMove=None, title='<script>alert("share")</script>',
+                    evaluation="評価値 +120", image=b64encode(image.getvalue()).decode(),
+                    theme=dict(uiTheme="emerald", boardTheme="kaya_sansui", pieceTheme="mokume", coords="overlay"),
+                    comment="private-comment", account="private-account")
+        owner = self.client("alice")
+        self.assertEqual(self.client().post("/api/shares", json=body).status_code, 401)
+        self.assertEqual(self.client("bob", "alice").post("/api/shares", json=body).status_code, 403)
+        self.assertEqual(owner.post("/api/shares", json=body, headers={"Origin": "https://example.com"}).status_code, 403)
+        self.assertEqual(owner.post("/api/shares", json={**body, "image": "not-an-image"}).status_code, 422)
+        self.assertEqual(owner.post("/api/shares", json={**body, "sfen": "invalid"}).status_code, 422)
+        result = owner.post("/api/shares", json=body)
+        self.assertEqual(result.status_code, 201)
+        path = result.json()["path"]
+        self.assertEqual(owner.post("/api/shares", json=body).json()["path"], path)
+
+        public = self.client()
+        page = public.get(path)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("summary_large_image", page.text)
+        self.assertIn(CONFIG["origin"] + path + "/card.jpg", page.text)
+        self.assertIn("noindex", page.headers["X-Robots-Tag"])
+        self.assertNotIn('<script>alert("share")</script>', page.text)
+        self.assertNotIn("private-comment", page.text)
+        self.assertNotIn("private-account", page.text)
+        card = public.get(path + "/card.jpg")
+        self.assertEqual(card.headers["Content-Type"], "image/jpeg")
+        self.assertEqual(Image.open(BytesIO(card.content)).size, (1200, 628))
+        self.assertEqual(public.head(path + "/card.jpg").status_code, 200)

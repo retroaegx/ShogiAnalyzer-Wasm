@@ -1,7 +1,7 @@
 // Board geometry and responsive fitting from ShogiAnalyzer.
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
-export function createBoardLayout(els, onLayout) {
+export function createBoardLayout(els, onLayout, { shared = false } = {}) {
   const state = {};
   let coordinateMode = "overlay";
   let themeRequest = 0;
@@ -89,7 +89,11 @@ export function createBoardLayout(els, onLayout) {
 
     let bs;
     let phoneStandK = PHONE_STAND_K;
-    if (mobile) {
+    if (shared) {
+      const width = els.boardArea.clientWidth;
+      const stands = mobile ? 0 : 2 * cellPerBs * 1.9;
+      bs = Math.min((width - (mobile ? 0 : 24) - (coordsOutside ? coordMin : 0)) / (1 + stands + coordK), 760);
+    } else if (mobile) {
       // Phone: nothing scrolls and the panels touch. The board takes the full screen width; the top
       // bar and the panels under it (move buttons, 候補手 row) scale down with CSS zoom until board,
       // stands, panels and a readable graph all fit. Screens too short for that (iPhone SE in the
@@ -170,7 +174,7 @@ export function createBoardLayout(els, onLayout) {
       const bsH = (area.height - nav - 14) / (1 + coordK);
       bs = Math.min(bsW, bsH);
     }
-    root.classList.toggle("desktop-nav-compact", !mobile);
+    root.classList.toggle("desktop-nav-compact", !shared && !mobile);
     bs = Math.floor(clamp(bs, mobile ? 160 : 220, 1400)); // phones: never larger than the space left
     const scale = bs / g.natW;
     const cell = (g.rw * scale) / 9;

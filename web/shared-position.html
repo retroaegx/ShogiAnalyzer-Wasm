@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- SHARE_META -->
+  <link rel="stylesheet" href="/app.css?v=position-share">
+  <script type="module" src="/wasm-ui/shared-position.js"></script>
+</head>
+<body class="shared-position">
+  <!-- SHARE_DATA -->
+  <header class="shared-heading">
+    <a href="/">ShogiAnalyzer Wasm</a>
+    <h1 id="sharedTitle">共有局面</h1>
+    <p id="sharedEvaluation"></p>
+  </header>
+  <main class="shared-main">
+    <section class="board-area" id="boardArea" aria-label="共有局面の将棋盤">
+      <div class="board-stage" id="boardStage">
+          <div class="stand stand-top" id="standTop">
+            <div class="stand-label"><span class="mark" id="standTopMark">☖</span><span id="standTopName">後手</span></div>
+            <div class="stand-pieces" id="handTop"></div>
+          </div>
+
+          <div class="board-frame coords-overlay" id="boardFrame">
+            <div class="coords coords-files" id="coordFiles"></div>
+            <div class="coords coords-ranks" id="coordRanks"></div>
+            <div class="board" id="board">
+              <img class="board-bg" id="boardBg" alt="" draggable="false">
+              <div class="board-grid" id="boardGrid"></div>
+              <svg class="board-overlay" id="boardOverlay" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </div>
+          </div>
+
+          <div class="stand stand-bottom" id="standBottom">
+            <div class="stand-label"><span class="mark" id="standBottomMark">☗</span><span id="standBottomName">先手</span></div>
+            <div class="stand-pieces" id="handBottom"></div>
+          </div>
+        </div>
+    </section>
+    <div class="shared-controls" aria-label="局面操作">
+      <button class="btn" id="sharedUndo" type="button" disabled>一手戻す</button>
+      <button class="btn" id="sharedReset" type="button" disabled>共有局面に戻す</button>
+      <button class="btn" id="sharedFlip" type="button">反転</button>
+    </div>
+    <p id="sharedStatus" role="status">駒を選んで、移動先を押すと指せます。</p>
+    <noscript><p>駒を動かすにはJavaScriptを有効にしてください。</p></noscript>
+  </main>
+  <dialog class="wasm-dialog" id="sharedPromotion" aria-labelledby="sharedPromotionTitle">
+    <h2 id="sharedPromotionTitle">駒を成りますか？</h2>
+    <form method="dialog"><button value="cancel">取り消し</button><button value="no">不成</button><button class="primary" value="yes">成る</button></form>
+  </dialog>
+</body>
+</html>

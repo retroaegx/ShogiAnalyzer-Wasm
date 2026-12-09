@@ -12,8 +12,8 @@
   <meta name="apple-mobile-web-app-title" content="ShogiAnalyzer Wasm">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="stylesheet" href="/app.css?v=legal">
-  <script type="module" src="/wasm-ui/app-web.js?v=legal"></script>
+  <link rel="stylesheet" href="/app.css?v=position-share">
+  <script type="module" src="/wasm-ui/app-web.js?v=position-share"></script>
 </head>
 <body>
   <div id="app" class="app" hidden>
@@ -46,7 +46,7 @@
           </div>
         </div>
         <button id="exportBtn" aria-label="エクスポート" class="tb-btn" type="button" title="KIF または USI で書き出し"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-export"/></svg><span>エクスポート</span></button>
-        <button id="shareBtn" aria-label="共有" class="tb-btn" type="button" title="この局面を画像で共有"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-share"/></svg><span>共有</span></button>
+        <button id="shareBtn" aria-label="共有" class="tb-btn" type="button" title="この局面を共有"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-share"/></svg><span>共有</span></button>
         <button id="saveBtn" aria-label="保存" class="tb-btn primary" type="button" title="サーバーに保存 (Ctrl+S)"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-save"/></svg><span>保存</span></button>
         <button id="settingsBtn" class="tb-btn icon-only" type="button" title="表示設定" aria-label="表示設定"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-settings"/></svg></button>
         <button id="licenseBtn" class="tb-btn icon-only" type="button" title="ライセンス表記" aria-label="ライセンス表記"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-info"/></svg></button>
@@ -259,9 +259,13 @@
       <div class="dialog-body">
         <div class="share-preview"><img id="shareImg" alt="投稿する局面の画像" hidden><span id="shareStatus" class="muted"></span></div>
         <textarea id="shareText" class="field" rows="2" aria-label="投稿する文"></textarea>
-        <p id="shareNote" class="share-note" hidden></p>
+        <label class="check share-link-option" id="shareLinkOption" hidden>
+          <input type="checkbox" id="shareWithLink" checked> 投稿に局面の公開リンクを付ける
+        </label>
+        <p id="shareNote" class="share-note" role="status" hidden></p>
       </div>
       <footer class="dialog-foot share-foot">
+        <button class="btn" type="button" id="shareLink" hidden>リンクをコピー</button>
         <button class="btn" type="button" id="shareSave">画像を保存</button>
         <button class="btn" type="button" id="shareCopy" hidden>画像をコピー</button>
         <button class="btn" type="button" id="shareNative" hidden>共有…</button>

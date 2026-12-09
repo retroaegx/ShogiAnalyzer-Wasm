@@ -1,5 +1,5 @@
 import { openStore } from "./browser-store.js";
-import { createBoard } from "./board.js?v=ui-parity";
+import { createBoard } from "./board.js?v=shared-position";
 import { UsiEngine, MODEL, MODEL_BYTES, downloadModel } from "./engine.js?v=model-download";
 import { appendMove, currentLine, exportGame, importGame, newGame, positionCommand } from "./game.js";
 import { kifMove, kifPv, moveTarget } from "./shogi.js";
@@ -8,7 +8,7 @@ import { recordApi, RecordConflict } from "./record-api.js?v=account-preferences
 import { openWorkspace } from "./workspace.js?v=account-preferences";
 import { displaySettings } from "./display-settings.js?v=account-preferences";
 import { createDialogs } from "./dialogs.js";
-import { wireShareDialog } from "./share_dialog.js";
+import { wireShareDialog } from "./share_dialog.js?v=position-share";
 import { HANDICAPS } from "./handicaps.js";
 import { createEvalGraph } from "./eval-graph.js?v=batch-lock";
 import { setupInstallSuggestion } from "./install-suggestion.js?v=pc-prompt";
@@ -782,12 +782,30 @@ function wire() {
   };
   wireShareDialog({
     els: Object.fromEntries(["shareBtn", "dlgShare", "shareImg", "shareStatus", "shareText", "shareNative", "shareCopy",
-      "shareNote", "shareSave", "shareX", "shareBsky"].map(id => [id, $(id)])),
-    getPayload: () => sessionActive() ? { title: game.title,
-      eval: linesFor(game.current)[0] ? scoreText(linesFor(game.current)[0], node().sfen) : "" } : null,
-    renderImage: () => board.captureImage(),
+      "shareNote", "shareSave", "shareX", "shareBsky", "shareLink", "shareLinkOption", "shareWithLink"].map(id => [id, $(id)])),
+    getPayload: () => {
+      if (!sessionActive()) return null;
+      const { id, sfen, move } = node();
+      const ply = currentLine(game).indexOf(id);
+      const best = linesFor(id)[0];
+      const { uiTheme, boardTheme, pieceTheme, coords } = options;
+      return { sfen, flipped, lastMove: options.showLast ? move : null,
+        title: ply ? `${ply}手目 ${labelMove(id)}` : "開始局面",
+        evaluation: best ? `評価値 ${scoreText(best, sfen)} ${verdict(senteScore(best, sfen))}` : "",
+        theme: { uiTheme, boardTheme, pieceTheme, coords } };
+    },
+    renderImage: payload => board.captureImage(payload),
+    publish: async payload => {
+      const response = await fetch("/api/shares", {
+        method: "POST", cache: "no-store",
+        headers: { "X-Shogi-Account": session.account, "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) throw new Error("公開リンクを作成できませんでした。");
+      return response.json();
+    },
     showDialog: dialogs.showDialog,
-    toast: (_, message) => toast(message),
+    toast,
   });
   const secondsInput = $("batchSeconds");
   const settingsStatus = $("engineSettingsStatus");
