@@ -337,8 +337,6 @@ function render() {
   $("plyMax").textContent = path.length - 1;
   $("kifuSub").textContent = `${path.length - 1}手`;
   $("turnChip").textContent = position().currentPlayer === "sente" ? "▲先手番" : "△後手番";
-  $("btnStart").disabled = $("btnPrev").disabled = current === 0;
-  $("btnEnd").disabled = $("btnNext").disabled = current === path.length - 1;
   const moves = $("moveList"), scrollTop = moves.scrollTop;
   moves.replaceChildren(...path.map((id, i) => {
     const row = element("li", "mv");
@@ -483,9 +481,13 @@ async function runAnalysis() {
       liveNode = id;
       if (analyzingAll) {
         batchPosition = { index, total: plan.length };
-        prepared();
+        // Follow the selected line without calling jump(), which handles manual navigation.
+        data.current = id;
+        markWorkspace();
+        render();
+      } else {
+        renderAnalysis();
       }
-      if (id === game.current || analyzingAll) renderAnalysis();
       const scores = new Map();
       await engine.search(positionCommand(data, id), count, milliseconds, info => {
         if (target !== generation) return;
