@@ -33,6 +33,6 @@
   .analysis-card .eval-meta #evalMeta { display: none; }
   .analysis-card .eval-meta #engineStatus { max-width: none; }
   .analysis-card .eval-summary:has(#engineStatus:not(:empty)) { display: block; }
-  .analysis-card .eval-summary .eval-main { display: none; }
+  .analysis-card .eval-summary :is(.eval-main, .winrate) { display: none; }
   .mini-eval .mini-best { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
