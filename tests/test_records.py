@@ -151,19 +151,24 @@ class RecordTests(TestCase):
         self.assertEqual(alice.put(workspace, json={**changed, "sequence": 4}).status_code, 412)
 
 
-    def test_share_exposes_only_snapshot_and_serves_a_crawler_image(self):
+    def test_share_requires_replay_and_legacy_snapshot_remains_public(self):
         image = BytesIO()
         Image.new("RGB", (1160, 872), "#112721").save(image, "JPEG")
         body = dict(sfen=START, flipped=False, lastMove=None, title='<script>alert("share")</script>',
                     evaluation="評価値 +120", image=b64encode(image.getvalue()).decode(),
                     theme=dict(uiTheme="emerald", boardTheme="kaya_sansui", pieceTheme="mokume", coords="overlay"),
-                    comment="private-comment", account="private-account")
+                    comment="private-comment", account="private-account",
+                    replay=dict(start=START, moves=["7g7f", "3c3d"], ply=0, comment="private-replay-comment"))
         owner = self.client("alice")
         self.assertEqual(self.client().post("/api/shares", json=body).status_code, 401)
         self.assertEqual(self.client("bob", "alice").post("/api/shares", json=body).status_code, 403)
         self.assertEqual(owner.post("/api/shares", json=body, headers={"Origin": "https://example.com"}).status_code, 403)
         self.assertEqual(owner.post("/api/shares", json={**body, "image": "not-an-image"}).status_code, 422)
         self.assertEqual(owner.post("/api/shares", json={**body, "sfen": "invalid"}).status_code, 422)
+        self.assertEqual(owner.post("/api/shares", json={key: value for key, value in body.items() if key != "replay"}).status_code, 422)
+        for bad in ({"ply": True}, {"ply": -1}, {"ply": 3}, {"moves": ["_invalid_"]}):
+            payload = {**body, "replay": {**body["replay"], **bad}}
+            self.assertEqual(owner.post("/api/shares", json=payload).status_code, 422)
         result = owner.post("/api/shares", json=body)
         self.assertEqual(result.status_code, 201)
         path = result.json()["path"]
@@ -178,19 +183,19 @@ class RecordTests(TestCase):
         self.assertNotIn('<script>alert("share")</script>', page.text)
         self.assertNotIn("private-comment", page.text)
         self.assertNotIn("private-account", page.text)
+        self.assertNotIn("private-replay-comment", page.text)
+        self.assertIn("7g7f", page.text)
+        self.assertIn('id="btnStart"', page.text)
+        self.assertIn('id="boardStage"', page.text)
         card = public.get(path + "/card.jpg")
         self.assertEqual(card.headers["Content-Type"], "image/jpeg")
         self.assertEqual(Image.open(BytesIO(card.content)).size, (1200, 628))
         for resource in (path, path + "/card.jpg"):
             self.assertEqual(public.head(resource, headers={"User-Agent": "Twitterbot/1.0"}).status_code, 200)
 
-        replay = dict(start=START, moves=["7g7f", "3c3d"], ply=0, comment="private-replay-comment")
-        for bad in ({"ply": True}, {"ply": -1}, {"ply": 3}, {"moves": ["_invalid_"]}):
-            self.assertEqual(owner.post("/api/shares", json={**body, "replay": {**replay, **bad}}).status_code, 422)
-        linked = owner.post("/api/shares", json={**body, "replay": replay})
-        self.assertEqual(linked.status_code, 201)
-        viewer = public.get(linked.json()["path"])
-        self.assertIn("7g7f", viewer.text)
-        self.assertIn('id="btnStart"', viewer.text)
-        self.assertIn('id="boardStage"', viewer.text)
-        self.assertNotIn("private-replay-comment", viewer.text)
+        with closing(sqlite3.connect(self.path)) as connection, connection:
+            connection.execute("UPDATE shares SET document = json_remove(document, '$.replay')")
+        legacy = public.get(path)
+        self.assertEqual(legacy.status_code, 200)
+        self.assertNotIn("7g7f", legacy.text)
+        self.assertEqual(public.get(path + "/card.jpg").content, card.content)

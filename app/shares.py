@@ -54,8 +54,7 @@ def create_share(records, account, body):
             raise ValueError
         metadata = dict(sfen=data["sfen"], flipped=data["flipped"], lastMove=last, title=title, evaluation=evaluation,
                         theme={key: theme[key] for key in keys})
-        if "replay" in data:
-            metadata["replay"] = checked_replay(data["replay"], data["sfen"])
+        metadata["replay"] = checked_replay(data["replay"], data["sfen"])
         document = json.dumps(metadata, ensure_ascii=False).encode("utf-8")
         encoded = data["image"]
         if not isinstance(encoded, str):

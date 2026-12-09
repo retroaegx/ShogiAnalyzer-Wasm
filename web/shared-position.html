@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- SHARE_META -->
   <link rel="icon" href="/icons/favicon-32.webp">
-  <link rel="stylesheet" href="/app.css?v=share-replay">
-  <script type="module" src="/wasm-ui/shared-position.js?v=share-replay"></script>
+  <link rel="stylesheet" href="/app.css?v=share-history">
+  <script type="module" src="/wasm-ui/shared-position.js?v=share-history"></script>
 </head>
 <body class="shared-position">
   <!-- SHARE_DATA -->
@@ -26,6 +26,7 @@
           <!-- PLY_NAV -->
         </div>
         <p class="shared-status" id="sharedStatus" role="status">共有局面を読み込んでいます…</p>
+        <p class="shared-status" id="sharedReplayNotice" hidden></p>
         <noscript><p>棋譜を再生するにはJavaScriptを有効にしてください。</p></noscript>
       </section>
       <aside class="side" aria-label="共有棋譜">

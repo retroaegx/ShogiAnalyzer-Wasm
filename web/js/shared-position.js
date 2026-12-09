@@ -17,12 +17,12 @@ function loadReplay(shared) {
         appendMove(game, move);
         recorded.push(game.current);
       }
-      if (game.nodes[recorded[ply]].sfen === shared.sfen) return { game, recorded, ply };
+      if (game.nodes[recorded[ply]].sfen === shared.sfen) return { game, recorded, ply, hasReplay: true };
     } catch {
       // Retain the saved position if its continuation cannot be replayed.
     }
   }
-  return { game: newGame(undefined, shared.sfen), recorded: ["root"], ply: 0 };
+  return { game: newGame(undefined, shared.sfen), recorded: ["root"], ply: 0, hasReplay: false };
 }
 
 async function start() {
@@ -30,7 +30,14 @@ async function start() {
   const display = shared.theme;
   const theme = UI_THEMES.find(item => item.id === display.uiTheme) || UI_THEMES.find(item => item.id === "emerald");
   document.documentElement.dataset.theme = theme.id;
-  const { game, recorded, ply: sharedPly } = loadReplay(shared);
+  const { game, recorded, ply: sharedPly, hasReplay } = loadReplay(shared);
+  if (!hasReplay) {
+    document.body.setAttribute("data-replay-missing", "");
+    $("sharedReplayNotice").hidden = false;
+    $("sharedReplayNotice").textContent = shared.replay
+      ? "棋譜を読み込めませんでした。駒を動かしてこの局面を検討できます。"
+      : "このリンクには共有局面だけが保存されています。棋譜を最初から再生するには、共有元でリンクを作り直してください。";
+  }
   let line = recorded;
   let ply = sharedPly;
   let selectedRow;
@@ -69,7 +76,7 @@ async function start() {
   if (shared.flipped) flip();
   await board.theme(boardTheme, pieceTheme, { coords: display.coords, showLast: true, showLegal: true });
 
-  const rootLabel = shared.replay?.start === game.start ? "開始局面" : "共有局面";
+  const rootLabel = hasReplay ? "開始局面" : "共有局面";
   const moves = document.createDocumentFragment();
   const rows = recorded.map((id, index) => {
     const item = game.nodes[id];
@@ -92,13 +99,14 @@ async function start() {
     return row;
   });
   $("moveList").append(moves);
-  $("kifuSub").textContent = `${recorded.length - 1}手`;
+  $("kifuSub").textContent = hasReplay ? `${recorded.length - 1}手` : "共有局面のみ";
 
   function render() {
     const atShared = game.current === recorded[sharedPly];
     const currentPlayer = position().currentPlayer;
     board.update(atShared ? shared.lastMove : node().move);
     renderPositionNavigation(ply, line.length - 1, currentPlayer);
+    document.querySelector(".ply-display").hidden = !hasReplay && line.length === 1;
     const onRecord = game.current === recorded[ply];
     $("sharedTitle").textContent = atShared ? shared.title || "共有局面" :
       onRecord ? (ply ? `${ply}手目 ${rows[ply].querySelector(".mv-text").textContent}` : "開始局面") : "検討中の局面";
