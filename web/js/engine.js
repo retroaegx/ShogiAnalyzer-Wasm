@@ -87,6 +87,7 @@ export class UsiEngine {
     this.send("setoption name BookFile value no_book");
     this.send("setoption name Threads value 1");
     this.send("setoption name USI_Hash value 16");
+    this.send("setoption name PvInterval value 100");
     await this.waitFor(() => this.send("isready"), line => line === "readyok", 30000);
   }
 

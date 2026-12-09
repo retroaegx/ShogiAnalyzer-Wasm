@@ -1,6 +1,6 @@
 import { openStore } from "./browser-store.js";
 import { createBoard } from "./board.js?v=engine-compat";
-import { UsiEngine, MODEL, downloadModel } from "./engine.js?v=engine-compat";
+import { UsiEngine, MODEL, downloadModel } from "./engine.js?v=live-pv";
 import { appendMove, currentLine, exportGame, importGame, newGame, positionCommand } from "./game.js";
 import { kifMove, kifPv, moveTarget } from "./shogi.js";
 import { DEFAULT_START_SFEN, parseSfen } from "./vendor/sfen.js";
@@ -14,6 +14,8 @@ import { HANDICAPS } from "./handicaps.js";
 const $ = id => document.getElementById(id);
 let session, store, records, workspace, game, board, revision = null;
 let engine, loading = false, enabled = false, batch = false, busy = false, generation = 0;
+let analysisFrame = 0;
+const changedScores = new Set();
 let cacheTimer, toastTimer, workspaceDirty = false, recordSave = null, flipped = false;
 let options = { showNext: true, showCandidates: true };
 let batchSeconds = 3;
@@ -136,6 +138,19 @@ function renderMoveScore(id) {
   const text = line ? scoreText(line, game.nodes[id].sfen) : "";
   score.textContent = text;
   score.className = "mv-eval " + (/^[-△]/.test(text) ? "minus" : "plus");
+}
+
+function renderSearchUpdates(id) {
+  changedScores.add(id);
+  if (analysisFrame) return;
+  analysisFrame = requestAnimationFrame(() => {
+    analysisFrame = 0;
+    for (const nodeId of changedScores) renderMoveScore(nodeId);
+    const currentChanged = changedScores.has(game.current);
+    changedScores.clear();
+    if (currentChanged) renderAnalysis();
+    else renderGraph();
+  });
 }
 
 function button(text, action) {
@@ -261,7 +276,7 @@ function renderGraph() {
   path.forEach((id, index) => {
     const data = linesFor(id)[0];
     if (!data) { previous = false; return; }
-    const sign = parseSfen(game.nodes[id].sfen).currentPlayer === "sente" ? 1 : -1;
+    const sign = game.nodes[id].sfen.split(" ", 2)[1] === "b" ? 1 : -1;
     const value = data.type === "mate" ? Math.sign(data.value) * 3000 : data.value;
     const py = y(sign * value);
     if (previous) ctx.lineTo(x(index), py);
@@ -438,12 +453,11 @@ async function runAnalysis() {
         scores.set(info.index, info);
         data.evals[id] = [...scores.values()].sort((a, b) => a.index - b.index);
         markWorkspace();
-        renderMoveScore(id);
-        renderAnalysis();
+        renderSearchUpdates(id);
       });
     }
     if (target === generation) {
-      if (target === generation) $("engineStatus").textContent = analyzingAll ? "全解析が完了しました。" :
+      $("engineStatus").textContent = analyzingAll ? "全解析が完了しました。" :
         `解析完了 · 深さ ${linesFor(game.current)[0]?.depth ?? "—"}`;
       syncWorkspace();
     }

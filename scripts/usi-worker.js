@@ -16,8 +16,8 @@ self.onmessage = async ({ data }) => {
     engine = await YaneuraOu({
       locateFile: (name) => "/engine/" + name,
       mainScriptUrlOrBlob: new URL("./" + engineScript, self.location.href).href,
+      onUsiLine: line => self.postMessage(line),
     });
-    engine.addMessageListener((line) => self.postMessage(line));
     engine.FS.mkdir("/eval");
     for (const name of ["nn.bin", "progress.bin"]) {
       engine.FS.writeFile("/eval/" + name, new Uint8Array(data.files[name]));

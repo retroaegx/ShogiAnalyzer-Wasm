@@ -119,7 +119,18 @@ diff --git a/source/thread.cpp b/source/thread.cpp
 diff --git a/source/wasm_pre.js b/source/wasm_pre.js
 --- a/source/wasm_pre.js
 +++ b/source/wasm_pre.js
-@@ -23,7 +23,7 @@
+@@ -5,7 +5,9 @@
+   var listeners = [];
+
+   Module["print"] = function (line) {
+-    if (listeners.length === 0) console.log(line);
++    // This callback can post to the UI while single-threaded Wasm is still searching.
++    if (Module["onUsiLine"]) Module["onUsiLine"](line);
++    else if (listeners.length === 0) console.log(line);
+     else
+       setTimeout(function () {
+         for (var i = 0; i < listeners.length; i++) listeners[i](line);
+@@ -23,7 +25,7 @@
 
    Module["terminate"] = function () {
      quit = true;
