@@ -12,8 +12,8 @@
   <meta name="apple-mobile-web-app-title" content="ShogiAnalyzer Wasm">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="stylesheet" href="/app.css?v=ui-parity">
-  <script type="module" src="/wasm-ui/app-web.js?v=batch-follow"></script>
+  <link rel="stylesheet" href="/app.css?v=model-download">
+  <script type="module" src="/wasm-ui/app-web.js?v=model-download"></script>
 </head>
 <body>
   <div id="app" class="app" hidden>
@@ -215,6 +215,22 @@
     <p>つようら王11microの評価関数を、このブラウザに保管します。</p>
     <button id="modelDelete" type="button" hidden>評価関数を削除</button>
     <form method="dialog"><button>閉じる</button></form>
+  </dialog>
+  <dialog class="model-download-overlay" id="modelDownloadOverlay" aria-labelledby="modelDownloadTitle">
+    <progress id="modelDownloadProgress" class="model-download-bar" aria-label="評価関数のダウンロード進捗" hidden></progress>
+    <section class="model-download-panel">
+      <h2 id="modelDownloadTitle">評価関数をダウンロード</h2>
+      <p>つようら王11microの評価関数（約4.9 MB）を、このブラウザに保存します。ファイルは<a href="https://github.com/retroaegx/ShogiAnalyzer-Wasm/tree/model-downloads" target="_blank" rel="noopener noreferrer">ShogiAnalyzer Wasmの公式GitHub</a>からダウンロードします。</p>
+      <p class="model-download-license">MIT License · © 2026 やねうら王プロジェクト<br>
+        <a href="/license/model.txt" target="_blank" rel="noopener">ライセンス全文</a>
+        <a href="https://yaneuraou.yaneu.com/2026/10/14/tsuyou-11-mini-micro-released-under-mit-license/" target="_blank" rel="noopener noreferrer">作者の公開案内</a>
+      </p>
+      <p id="modelDownloadStatus" role="status">ダウンロードしますか？</p>
+      <div class="model-download-actions">
+        <button id="modelDownloadClose" class="btn" type="button">キャンセル</button>
+        <button id="modelDownloadConfirm" class="btn primary" type="button" autofocus>ダウンロード</button>
+      </div>
+    </section>
   </dialog>
   <dialog class="wasm-dialog" id="newGameDialog">
     <h2>新規</h2>

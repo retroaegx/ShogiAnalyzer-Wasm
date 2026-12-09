@@ -1,6 +1,6 @@
 import { openStore } from "./browser-store.js";
 import { createBoard } from "./board.js?v=ui-parity";
-import { UsiEngine, MODEL, downloadModel } from "./engine.js?v=batch-scores";
+import { UsiEngine, MODEL, MODEL_BYTES, downloadModel } from "./engine.js?v=model-download";
 import { appendMove, currentLine, exportGame, importGame, newGame, positionCommand } from "./game.js";
 import { kifMove, kifPv, moveTarget } from "./shogi.js";
 import { DEFAULT_START_SFEN, parseSfen } from "./vendor/sfen.js";
@@ -526,24 +526,64 @@ async function runAnalysis() {
   }
 }
 
+function modelDownloadStatus(message, received = null) {
+  const status = $("modelDownloadStatus");
+  const progress = $("modelDownloadProgress");
+  status.textContent = message;
+  progress.hidden = false;
+  if (received === null) progress.removeAttribute("value");
+  else {
+    progress.max = MODEL_BYTES;
+    progress.value = received;
+  }
+}
+
+function openModelDownload() {
+  if (loading || engine || !sessionActive() || !session.engineReady || !store) return;
+  $("modelDownloadStatus").textContent = "ダウンロードしますか？";
+  $("modelDownloadProgress").hidden = true;
+  $("modelDownloadClose").textContent = "キャンセル";
+  $("modelDownloadConfirm").textContent = "ダウンロード";
+  $("modelDownloadOverlay").showModal();
+}
+
 async function initEngine(download) {
-  if (loading || engine || !sessionActive() || !session.engineReady) return;
+  if (loading || engine || !sessionActive() || !session.engineReady || !store) return;
   loading = true;
   $("engineStatus").textContent = "";
+  if (download) {
+    $("modelDownloadOverlay").dataset.loading = "";
+    $("modelDownloadConfirm").disabled = $("modelDownloadClose").disabled = true;
+    modelDownloadStatus("ブラウザの保存領域を確認しています…");
+  }
   prepared();
   try {
     let files = await store.getModel(MODEL);
     if (!files && !download) return;
     if (!files) {
-      $("engineStatus").textContent = "GitHubから評価関数を取得しています…";
-      prepared();
-      files = await downloadModel();
+      const total = (MODEL_BYTES / 1_000_000).toFixed(1);
+      let shown = -1;
+      const received = bytes => {
+        const percent = Math.floor(bytes * 100 / MODEL_BYTES);
+        if (percent === shown) return;
+        shown = percent;
+        const size = (bytes / 1_000_000).toFixed(1);
+        const message = bytes < MODEL_BYTES ? `評価関数をダウンロード中… ${size} / ${total} MB（${percent}%）` :
+          "ダウンロードが完了しました。ファイルを確認しています…";
+        modelDownloadStatus(message, bytes);
+      };
+      received(0);
+      files = await downloadModel(received);
+      modelDownloadStatus("評価関数をブラウザに保存しています…", MODEL_BYTES);
       await store.saveModel(MODEL, files);
     }
     const singleThread = !window.crossOriginIsolated || typeof SharedArrayBuffer === "undefined";
     if (singleThread && !session.singleThreadReady) throw new Error("評価関数は保存済みです。このブラウザ用のエンジンを利用できません。");
-    $("engineStatus").textContent = "エンジンを準備しています…";
-    prepared();
+    if (download) modelDownloadStatus("エンジンを準備しています…");
+    else {
+      $("engineStatus").textContent = "エンジンを準備しています…";
+      prepared();
+    }
     engine = new UsiEngine({ singleThread });
     try {
       await engine.ready(files);
@@ -556,14 +596,32 @@ async function initEngine(download) {
       await engine.ready(files);
     }
     $("engineStatus").textContent = "";
+    if (download) {
+      $("modelDownloadOverlay").close();
+      toast("評価関数の準備が完了しました。");
+    }
   } catch (error) {
     engine?.close();
     engine = null;
     $("engineStatus").textContent = error.message;
+    if (download) {
+      $("modelDownloadStatus").textContent = error.message;
+      $("modelDownloadProgress").hidden = true;
+      $("modelDownloadClose").textContent = "閉じる";
+      $("modelDownloadConfirm").textContent = "再試行";
+    }
   } finally {
+    if (download) {
+      delete $("modelDownloadOverlay").dataset.loading;
+      $("modelDownloadConfirm").disabled = $("modelDownloadClose").disabled = false;
+    }
     loading = false;
     prepared();
     renderAnalysis();
+    if (download) {
+      if ($("modelDownloadOverlay").open) $("modelDownloadConfirm").focus();
+      else $(window.matchMedia("(max-width: 900px)").matches ? "miniOnOff" : "analysisOnOff").focus();
+    }
   }
 }
 
@@ -755,7 +813,12 @@ function wire() {
       (game.start === DEFAULT_START_SFEN ? ".kif" : ".usi"));
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  $("modelDownload").onclick = () => initEngine(true);
+  $("modelDownload").onclick = openModelDownload;
+  $("modelDownloadConfirm").onclick = () => initEngine(true);
+  $("modelDownloadClose").onclick = () => $("modelDownloadOverlay").close();
+  $("modelDownloadOverlay").addEventListener("cancel", event => {
+    if (loading) event.preventDefault();
+  });
   $("modelDelete").onclick = async () => {
     if (busy) { toast("解析を停止してから削除してください。"); return; }
     try {

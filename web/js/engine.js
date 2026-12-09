@@ -5,18 +5,53 @@ const FILES = {
   "progress.bin": [1003104, "a2d18f0564639c945b5d6469e9b437cd64a526ad4fbcef02ab1d8f547d08e5f1"],
 };
 
-export async function downloadModel() {
-  const entries = await Promise.all(Object.entries(FILES).map(async ([name, [size, expected]]) => {
-    const response = await fetch(MODEL_URL + name, { credentials: "omit", referrerPolicy: "no-referrer",
-      signal: AbortSignal.timeout(60000) });
-    if (!response.ok) throw new Error(`GitHubから ${name} を取得できませんでした。`);
-    const file = await response.arrayBuffer();
-    const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", file));
-    const actual = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
-    if (file.byteLength !== size || actual !== expected) throw new Error(`${name} の内容が一致しません。`);
-    return [name, file];
-  }));
-  return Object.fromEntries(entries);
+export const MODEL_BYTES = Object.values(FILES).reduce((sum, [size]) => sum + size, 0);
+
+async function readModelFile(response, name, size, report) {
+  const file = new Uint8Array(size);
+  const reader = response.body.getReader();
+  let received = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (received + value.length > size) throw new Error(`${name} のファイルサイズが一致しません。`);
+      file.set(value, received);
+      received += value.length;
+      report(received);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (received !== size) throw new Error(`${name} のファイルサイズが一致しません。`);
+  return file.buffer;
+}
+
+export async function downloadModel(onProgress) {
+  const controller = new AbortController();
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(60000)]);
+  const received = new Map();
+  const report = (name, size) => {
+    received.set(name, size);
+    onProgress?.([...received.values()].reduce((sum, bytes) => sum + bytes, 0));
+  };
+  try {
+    const entries = await Promise.all(Object.entries(FILES).map(async ([name, [size, expected]]) => {
+      const response = await fetch(MODEL_URL + name, { credentials: "omit", referrerPolicy: "no-referrer", signal });
+      if (!response.ok || !response.body) throw new Error(`GitHubから ${name} を取得できませんでした。`);
+      const file = await readModelFile(response, name, size, bytes => report(name, bytes));
+      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", file));
+      const actual = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+      if (actual !== expected) throw new Error(`${name} の内容が一致しません。`);
+      return [name, file];
+    }));
+    return Object.fromEntries(entries);
+  } catch (error) {
+    controller.abort();
+    if (error.name === "TimeoutError") throw new Error("評価関数のダウンロードがタイムアウトしました。");
+    if (error instanceof TypeError) throw new Error("GitHubから評価関数をダウンロードできませんでした。");
+    throw error;
+  }
 }
 
 export function parseInfo(line) {

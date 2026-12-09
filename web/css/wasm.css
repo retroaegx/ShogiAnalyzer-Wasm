@@ -31,3 +31,64 @@
 @media (max-width: 900px) {
   #installBtn { display: none; }
 }
+
+.model-download-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  overflow: auto;
+}
+.model-download-overlay[open] { display: grid; place-items: safe center; }
+.model-download-overlay::backdrop { background: #07100dd9; }
+.model-download-panel {
+  width: min(100%, 460px);
+  padding: clamp(16px, 4vw, 26px);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.model-download-panel h2 { margin: 0; font: 700 21px var(--font-jp); }
+.model-download-panel p { margin: 12px 0 0; line-height: 1.65; overflow-wrap: anywhere; }
+.model-download-panel a { color: var(--accent); text-decoration: underline; }
+.model-download-license { color: var(--muted); font-size: 13px; }
+.model-download-license a + a { margin-inline-start: 12px; }
+.model-download-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.model-download-bar {
+  position: fixed;
+  inset: env(safe-area-inset-top) 0 auto;
+  display: block;
+  width: 100%;
+  height: 8px;
+  border: 0;
+  border-radius: 0;
+  appearance: none;
+  background: var(--surface-2);
+  color: var(--accent);
+  accent-color: var(--accent);
+}
+.model-download-bar::-webkit-progress-bar { background: var(--surface-2); }
+.model-download-bar::-webkit-progress-value { background: var(--accent); }
+.model-download-bar::-moz-progress-bar { background: var(--accent); }
+.model-download-bar:indeterminate { background: var(--surface-2); }
+.model-download-bar:indeterminate::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 25%;
+  background: var(--accent);
+  animation: model-progress 1.3s ease-in-out infinite alternate;
+}
+@keyframes model-progress { to { left: 75%; } }
+@media (prefers-reduced-motion: reduce) {
+  .model-download-bar:indeterminate::after { animation: none; left: 37.5%; }
+}
+.model-download-overlay[data-loading] .model-download-actions { visibility: hidden; }
