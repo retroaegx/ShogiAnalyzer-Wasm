@@ -70,7 +70,11 @@ python3 -m venv .venv
 | やねうら王とWorkerアダプター | GPLv3。エンジンは独立したWorkerで実行し、棋譜UIとの通信は標準USIのテキスト行。管理用のビルド手順は [ENGINE-BUILD.md](licenses/ENGINE-BUILD.md) |
 | つようら王11micro | [MIT License](licenses/TSUYOURAOU-MIT.txt)、やねうら王プロジェクト。[作者の配布元](https://yaneurao.fanbox.cc/posts/12761272) |
 
-公開環境の `/license` にはライセンス全文とクレジット、**配信中のWasmに対応するソース・アダプター・ビルド手順のアーカイブ**を置きます。ボード・駒・アイコンは既存のShogiAnalyzerの自作・AI生成素材です。GoogleログインはGoogleのサービスを利用します。
+ShogiAnalyzer Wasmのアプリ本体は **MIT License** です。ビルド済みのやねうら王エンジンはアプリのリポジトリに同梱せず、運営者が初回セットアップを実行したときに[やねうら王の公式GitHub](https://github.com/yaneurao/YaneuraOu)からソースを取得し、Wasmにビルドします。エンジンとWorkerアダプターには **GPLv3** が適用されます。エンジンは独立したWorkerで動作し、MIT Licenseのアプリ本体とは標準USIのテキストメッセージで通信します。
+
+ビルドしたエンジンをブラウザへ配信する運用では、GPLv3の配布条件に対応するため、公開環境の `/license` からGPLv3全文と**配信中のWasmに対応するソースコード、パッチ、Workerアダプター、ビルド手順**を提供します。GPLv3の配布条件は[GNU GPLv3の第6節](https://www.gnu.org/licenses/gpl-3.0.html#section6)を参照してください。
+
+ボード・駒・アイコンは既存のShogiAnalyzerの自作・AI生成素材です。GoogleログインはGoogleのサービスを利用します。
 
 ## 開発時のテスト
 
