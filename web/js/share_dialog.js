@@ -108,24 +108,14 @@ export function wireShareDialog({ els, getPayload, renderImage, publish, showDia
       return;
     }
 
-    // Start clipboard access before the popup can take focus.
-    const copying = site === "x" ? copyImage(share) : null;
     // Reserve the window while the user gesture is active, then navigate after publishing.
     const tab = window.open("about:blank", "_blank");
     if (!tab) { els.shareNote.textContent = "投稿画面を開けませんでした。「リンクをコピー」も使えます。"; return; }
     tab.opener = null;
     els.shareNote.textContent = "公開リンクを作成しています…";
     try {
-      const url = await publicUrl(share);
-      const copied = copying && await copying;
-      tab.location.replace(intent(site, text, url));
-      if (share === prepared) {
-        if (copying) {
-          els.shareNote.textContent = copied
-            ? "盤面画像をコピーしました。Xで画像が表示されない場合は、投稿欄に貼り付けてください。"
-            : "Xで画像が表示されない場合は、「画像を保存」で保存した画像を投稿に添付できます。";
-        } else describe();
-      }
+      tab.location.replace(intent(site, text, await publicUrl(share)));
+      if (share === prepared) describe();
     } catch {
       tab.close();
       if (share === prepared) els.shareNote.textContent = "公開リンクを作成できませんでした。もう一度お試しください。";

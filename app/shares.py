@@ -20,6 +20,7 @@ MAX_SHARES_PER_ACCOUNT = 30
 KEEP_SHARES = 300
 CARD_SIZE = (1200, 628)
 PUBLIC_HEADERS = {"Cache-Control": "no-store, no-transform", "X-Robots-Tag": "noindex"}
+CARD_HEADERS = {"Cache-Control": "public, max-age=300, no-transform", "X-Robots-Tag": "noindex"}
 WEB = Path(__file__).resolve().parents[1] / "web"
 
 
@@ -140,11 +141,11 @@ def share_page(records, origin, sid):
     for name in ("BOARD_STAGE", "PLY_NAV"):
         component = app.split(f"<!-- {name}_START -->", 1)[1].split(f"<!-- {name}_END -->", 1)[0]
         viewer = viewer.replace(f"<!-- {name} -->", component)
-    viewer = viewer.replace("<!-- SHARE_CARD_PATH -->", f"/s/{sid}/card.jpg").replace("<!-- SHARE_META -->", meta).replace(
+    viewer = viewer.replace("<!-- SHARE_META -->", meta).replace(
         "<!-- SHARE_DATA -->", f'<div id="sharedData" hidden>{escape(document)}</div>')
-    return HTMLResponse(viewer, headers=PUBLIC_HEADERS)
+    return HTMLResponse(viewer, headers=CARD_HEADERS)
 
 
 def share_card(records, sid):
     return Response(get_share(records, sid, card=True), media_type="image/jpeg",
-                    headers={**PUBLIC_HEADERS, "Cross-Origin-Resource-Policy": "cross-origin"})
+                    headers={**CARD_HEADERS, "Cross-Origin-Resource-Policy": "cross-origin"})

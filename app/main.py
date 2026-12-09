@@ -65,7 +65,7 @@ def create_app(config=None, records_path=RECORDS):
             response.headers["Cache-Control"] = "no-store, no-transform"
         elif path.startswith(("/js/", "/wasm-ui/", "/css/")) or path in ("/app.css", "/style.css", "/manifest.webmanifest", "/terms", "/privacy", "/license"):
             response.headers["Cache-Control"] = "no-cache"
-        if path not in ("/login", "/healthz") and not path.startswith("/auth/"):
+        if path not in ("/login", "/healthz") and not path.startswith(("/auth/", "/s/")):
             response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
             response.headers["Cross-Origin-Embedder-Policy"] = "require-corp"
         return response

@@ -177,6 +177,8 @@ class RecordTests(TestCase):
         public = self.client()
         page = public.get(path)
         self.assertEqual(page.status_code, 200)
+        self.assertIn("public, max-age=300", page.headers["Cache-Control"])
+        self.assertNotIn("Cross-Origin-Embedder-Policy", page.headers)
         self.assertIn("summary_large_image", page.text)
         self.assertIn(CONFIG["origin"] + path + "/card.jpg", page.text)
         self.assertIn("noindex", page.headers["X-Robots-Tag"])
@@ -189,6 +191,7 @@ class RecordTests(TestCase):
         self.assertIn('id="boardStage"', page.text)
         card = public.get(path + "/card.jpg")
         self.assertEqual(card.headers["Content-Type"], "image/jpeg")
+        self.assertIn("public, max-age=300", card.headers["Cache-Control"])
         self.assertEqual(Image.open(BytesIO(card.content)).size, (1200, 628))
         for resource in (path, path + "/card.jpg"):
             self.assertEqual(public.head(resource, headers={"User-Agent": "Twitterbot/1.0"}).status_code, 200)
