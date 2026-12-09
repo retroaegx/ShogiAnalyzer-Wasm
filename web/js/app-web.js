@@ -547,26 +547,26 @@ function modelDownloadStatus(message, received = null) {
   }
 }
 
-async function showLicense(modelOnly = false) {
+async function showInformation(path, heading, { text = false } = {}) {
   const dialog = $("licenseDialog");
   const body = $("licenseDialogBody");
   const title = $("licenseDialogTitle");
-  title.textContent = modelOnly ? "評価関数のライセンス" : "ライセンスとデータの扱い";
+  title.textContent = heading;
   const status = element("p", "", "読み込んでいます…");
   status.setAttribute("role", "status");
   body.replaceChildren(status);
   dialog.showModal();
   body.scrollTop = 0;
   try {
-    const response = await fetch(modelOnly ? "/license/model.txt" : "/license", { cache: "no-cache" });
+    const response = await fetch(path, { cache: "no-cache" });
     if (!response.ok) throw new Error();
     const source = await response.text();
     if (!dialog.open || !body.contains(status)) return;
-    if (modelOnly) {
+    if (text) {
       body.replaceChildren(element("pre", "", source));
       return;
     }
-    const content = new DOMParser().parseFromString(source, "text/html").querySelector(".license-content");
+    const content = new DOMParser().parseFromString(source, "text/html").querySelector(".information-content, .license-content");
     if (!content) throw new Error();
     for (const link of content.querySelectorAll("a")) {
       link.target = "_blank";
@@ -574,7 +574,7 @@ async function showLicense(modelOnly = false) {
     }
     body.replaceChildren(content);
   } catch {
-    status.textContent = "ライセンスを読み込めませんでした。";
+    status.textContent = `${heading}を読み込めませんでした。`;
   }
 }
 
@@ -754,18 +754,26 @@ function wire() {
     else setMenuLoad(false);
   };
   $("dlgMenu").onclick = event => {
+    const link = event.target.closest("[data-information-title]");
+    if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      dialogs.closeDialog(null);
+      showInformation(link.getAttribute("href"), link.dataset.informationTitle);
+      return;
+    }
     const item = event.target.closest("[data-act]");
     if (item) runMenuAction(item.dataset.act);
   };
   window.addEventListener("resize", () => setMenuLoad(false));
   $("settingsBtn").onclick = () => dialogs.showDialog($("dlgSettings"));
-  $("licenseBtn").onclick = () => showLicense();
-  $("modelLicenseBtn").onclick = () => showLicense(true);
+  $("licenseBtn").onclick = () => showInformation("/license", "ライセンスとデータの扱い");
+  $("modelLicenseBtn").onclick = () => showInformation("/license/model.txt", "評価関数のライセンス", { text: true });
   $("licenseClose").onclick = () => $("licenseDialog").close();
   $("licenseDialog").addEventListener("close", () => {
     if (document.activeElement !== document.body) return;
     if ($("modelDownloadOverlay").open) $("modelLicenseBtn").focus();
-    else $(window.matchMedia("(max-width: 900px)").matches ? "menuBtn" : "licenseBtn").focus();
+    else if (!window.matchMedia("(max-width: 900px)").matches && $("licenseDialogTitle").textContent === "ライセンスとデータの扱い") $("licenseBtn").focus();
+    else $("menuBtn").focus();
   });
   $("engineSettingsBtn").onclick = () => {
     $("batchSeconds").value = batchSeconds;
@@ -964,6 +972,7 @@ function wire() {
     } catch (error) { toast(error.message); }
   };
   document.addEventListener("keydown", event => {
+    if (document.querySelector("dialog[open]")) return;
     if (event.key === "Escape") {
       if (!$("menuLoadLayer").hidden) { setMenuLoad(false); return; }
       openLoadMenu(false);
@@ -975,7 +984,7 @@ function wire() {
       saveRecord();
       return;
     }
-    if (event.target.matches("textarea,input,select,button") || (document.querySelector("dialog[open]") || dialogs.isDialogOpen())) return;
+    if (event.target.matches("textarea,input,select,button") || dialogs.isDialogOpen()) return;
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") byPly(event.key === "ArrowLeft" ? -1 : 1);
     if (event.key === "Home") { event.preventDefault(); $("btnStart").click(); }
     if (event.key === "End") { event.preventDefault(); $("btnEnd").click(); }

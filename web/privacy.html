@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>プライバシーポリシー | ShogiAnalyzer Wasm</title>
+  <link rel="stylesheet" href="/style.css?v=legal">
+</head>
+<body class="simple-page">
+  <main class="panel legal-page">
+    <nav class="legal-nav" aria-label="関連ページ"><a href="/">ShogiAnalyzer Wasmへ戻る</a><a href="/terms">利用規約</a></nav>
+    <h1>プライバシーポリシー</h1>
+    <div class="information-content">
+      <p class="legal-date">制定日 <time datetime="2026-12-09">2026年12月9日</time></p>
+      <p>ShogiAnalyzer Wasmの運営者（GitHubアカウント名 retroaegx）は、本サービスで扱う情報を以下のように管理します。</p>
+
+      <h2>1. Googleログイン</h2>
+      <p>Googleログインではログインに必要な認証情報（OpenID Connectの <code>openid</code> スコープ）を受け取り、サーバーでIDトークンを検証します。Googleのアカウント識別子から本サービス専用の識別子を作り、同じ利用者のデータを照合します。Googleの識別子そのもの、トークン、Googleアカウントの氏名・メールアドレス・パスワードは保存しません。</p>
+
+      <h2>2. 棋譜・解析結果・設定</h2>
+      <p>棋譜、棋譜名、コメント、解析結果、作業中の局面、エンジン設定・表示設定は、本サービス専用の識別子ごとにサーバーへ保存します。同じGoogleアカウントで別の端末から開いたときに引き継ぐために使います。解析そのものは端末のブラウザで実行され、解析結果は保存や作業状態の同期の際に送信されます。</p>
+      <p>これらのデータを広告配信やAIモデルの学習に使用したり、販売したりすることはありません。サービスの提供に必要な委託先への取扱いの委託、法令に基づく場合、利用者が選んだ外部共有など、必要に応じて情報が外部に送られる場合があります。</p>
+
+      <h2>3. ブラウザに保存するもの</h2>
+      <ul>
+        <li><strong>Cookie</strong>。ログイン手続きに最長10分、ログイン状態の維持に最長8時間のCookieを使います。ログアウトするとログイン用Cookieは失効します。</li>
+        <li><strong>ブラウザの保存領域</strong>。ダウンロードした評価関数、サーバーに同期できていない作業状態、アプリのインストール案内の表示設定などを保存します。ブラウザのサイトデータを消去すると、端末にだけ残っているデータは使えなくなります。</li>
+      </ul>
+
+      <h2>4. 外部サービスへの通信</h2>
+      <ul>
+        <li><strong>Google</strong>。ログイン時の本人確認に使用します。<a href="https://policies.google.com/privacy?hl=ja">Googleのプライバシーポリシー</a></li>
+        <li><strong>Cloudflare</strong>。公開サイトへの接続の中継・保護に使用します。接続時にIPアドレスやリクエストなどの通信情報が処理される場合があります。<a href="https://www.cloudflare.com/ja-jp/privacypolicy/">Cloudflareのプライバシーポリシー</a></li>
+        <li><strong>GitHub</strong>。評価関数をダウンロードする際にブラウザが通信します。ファイルの取得に伴い、IPアドレスなどの接続情報がGitHubに伝わります。<a href="https://docs.github.com/ja/site-policy/privacy-policies/github-general-privacy-statement">GitHubのプライバシー声明</a></li>
+        <li><strong>X・Bluesky・端末の共有先</strong>。利用者が共有操作を選んだときに、共有用の文章や画像が、選んだ方法に応じて共有先に渡ります。共有先での取り扱いは、各サービスの規約やプライバシーポリシーに従います。</li>
+      </ul>
+
+      <h2>5. 保存期間・削除・安全管理</h2>
+      <p>サーバーに保存した棋譜・解析結果や設定に、一定期間で自動削除する期限は設けていません。作業中の局面は、新しい作業状態で上書きされます。保存した棋譜とその解析結果は、棋譜一覧から削除できます。削除済み棋譜の再登録を防ぐため、内容を除いた識別情報は残ります。</p>
+      <p>通信にはHTTPSを用い、ログインした利用者の識別子に基づいて保存データへのアクセスを制御します。運営環境では、Googleの認可コードが記録されないよう、アプリサーバーのアクセスログを無効にしています。</p>
+
+      <h2>6. 問い合わせ・開示等の請求</h2>
+      <p>本ポリシーや情報の取り扱いへの問い合わせ、開示・訂正・削除などのご相談は、<a href="https://github.com/retroaegx/ShogiAnalyzer-Wasm/issues">GitHub Issues</a>で受け付けます。投稿は公開されるため、最初の連絡には相談の種類だけを書き、メールアドレス、アカウント情報、棋譜などは記載しないでください。必要に応じて、運営者が個別の連絡方法や本人確認の手順をご案内します。</p>
+      <p>本ポリシーを変更する場合は、変更内容と適用日を本サービス上に掲載します。</p>
+    </div>
+  </main>
+</body>
+</html>

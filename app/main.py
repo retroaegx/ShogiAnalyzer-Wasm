@@ -63,7 +63,7 @@ def create_app(config=None, records_path=RECORDS):
             response.headers["Content-Security-Policy"] = ENGINE_CSP
         if path.startswith(("/auth/", "/api/")) or path in ("/", "/index.html", "/login"):
             response.headers["Cache-Control"] = "no-store, no-transform"
-        elif path.startswith(("/js/", "/wasm-ui/", "/css/")) or path in ("/app.css", "/style.css", "/manifest.webmanifest"):
+        elif path.startswith(("/js/", "/wasm-ui/", "/css/")) or path in ("/app.css", "/style.css", "/manifest.webmanifest", "/terms", "/privacy", "/license"):
             response.headers["Cache-Control"] = "no-cache"
         if path not in ("/login", "/healthz") and not path.startswith("/auth/"):
             response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
@@ -125,6 +125,14 @@ def create_app(config=None, records_path=RECORDS):
     @app.get("/index.html")
     def home(request: Request):
         return FileResponse(WEB / "index.html") if user(request) else RedirectResponse("/login", 303)
+
+    @app.get("/terms")
+    def terms():
+        return FileResponse(WEB / "terms.html")
+
+    @app.get("/privacy")
+    def privacy():
+        return FileResponse(WEB / "privacy.html")
 
     @app.get("/license")
     def licenses():

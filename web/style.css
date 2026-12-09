@@ -82,3 +82,15 @@ dialog form { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .4
   .hand { min-height: 34px; }
   .hand button { height: 29px; width: 27px; }
 }
+
+.legal-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.login .legal-nav { font-size: .85rem; }
+.login .legal-nav a { display: inline-block; padding-block: .25rem; }
+.legal-page { width: min(100%, 720px); padding: clamp(1rem, 5vw, 2rem); line-height: 1.75; overflow-wrap: anywhere; }
+.legal-page .legal-nav { margin-bottom: 1.25rem; font-size: .9rem; }
+.legal-page h1 { font-size: clamp(1.35rem, 5vw, 1.85rem); }
+.legal-page h2 { margin: 1.4rem 0 .4rem; }
+.legal-page p, .legal-page ul { margin: .45rem 0 .8rem; }
+.legal-page ul { padding-inline-start: 1.4rem; }
+.legal-page li + li { margin-top: .45rem; }
+.legal-date { color: var(--muted); font-size: .85em; }

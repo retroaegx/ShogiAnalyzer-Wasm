@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ログイン | ShogiAnalyzer Wasm</title><link rel="stylesheet" href="/style.css">
+  <title>ログイン | ShogiAnalyzer Wasm</title><link rel="stylesheet" href="/style.css?v=legal">
   <script type="module" src="/js/login.js"></script>
 </head>
 <body class="simple-page">
@@ -12,7 +12,11 @@
     <p>Googleでログインすると、サーバーに保存した自分の棋譜と解析結果を開けます。</p>
     <a class="primary login-action" href="/auth/google">Googleでログイン</a>
     <p id="login-error" role="alert" hidden>ログインを完了できませんでした。もう一度お試しください。</p>
-    <a href="/license">ライセンスとデータの扱い</a>
+    <nav class="legal-nav" aria-label="サービス情報">
+      <a href="/terms">利用規約</a>
+      <a href="/privacy">プライバシーポリシー</a>
+      <a href="/license">ライセンス</a>
+    </nav>
   </main>
 </body>
 </html>

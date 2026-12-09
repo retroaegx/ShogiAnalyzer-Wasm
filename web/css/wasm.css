@@ -123,3 +123,29 @@
   font: inherit;
 }
 .license-dialog pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.topbar #menuBtn { display: inline-flex; }
+#dlgMenu .menu-grid { min-height: 0; overflow-y: auto; }
+.menu-legal {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  padding: 8px 14px 12px;
+  border-top: 1px solid var(--line);
+}
+.menu-legal a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  font-size: 13px;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.license-dialog .information-content h2 { margin: 16px 0 4px; font-size: 16px; }
+.license-dialog .information-content p + p { margin-top: 6px; }
+.license-dialog .information-content ul { padding-inline-start: 22px; margin: 6px 0; line-height: 1.6; }
+.license-dialog .information-content li + li { margin-top: 5px; }
+.license-dialog .legal-date { margin-bottom: 8px; color: var(--muted); font-size: 12px; }

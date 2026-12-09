@@ -12,8 +12,8 @@
   <meta name="apple-mobile-web-app-title" content="ShogiAnalyzer Wasm">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="stylesheet" href="/app.css?v=license-overlay">
-  <script type="module" src="/wasm-ui/app-web.js?v=license-overlay"></script>
+  <link rel="stylesheet" href="/app.css?v=legal">
+  <script type="module" src="/wasm-ui/app-web.js?v=legal"></script>
 </head>
 <body>
   <div id="app" class="app" hidden>
@@ -308,6 +308,10 @@
         <button type="button" id="menuInstall" data-act="installBtn" hidden><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-import"/></svg><span>アプリをインストール</span></button>
         <button type="button" data-act="licenseBtn"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-info"/></svg><span>ライセンス</span></button>
       </div>
+      <nav class="menu-legal" aria-label="サービス情報">
+        <a href="/terms" data-information-title="利用規約">利用規約</a>
+        <a href="/privacy" data-information-title="プライバシーポリシー">プライバシーポリシー</a>
+      </nav>
     </div>
   </div>
   <div class="menu-pop-layer" id="menuLoadLayer" hidden>
