@@ -157,30 +157,21 @@
 #dlgShare .share-foot .btn { padding-inline: 10px; }
 #dlgShare .share-note { margin: 0; }
 
-body.shared-position { overflow: auto; min-height: 100dvh; background-attachment: fixed; }
-.shared-heading {
-  max-width: 1120px;
-  margin: 0 auto 12px;
-  padding: 10px 12px;
-  text-align: center;
-  background: var(--bg);
-  border-bottom: 1px solid var(--line);
-}
-.shared-heading a { color: var(--accent); }
-.shared-heading h1 { margin: 6px 0 0; font-size: clamp(19px, 5vw, 25px); overflow-wrap: anywhere; }
-.shared-heading p { margin: 3px 0 0; }
-.shared-main { width: min(1120px, 100%); margin: auto; padding: 0 12px 16px; }
-.shared-position .board-area { display: grid; justify-content: center; width: 100%; }
-.shared-controls { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
-#sharedStatus {
-  width: fit-content;
-  max-width: 100%;
-  margin: 8px auto 0;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: var(--bg);
-  text-align: center;
+body.shared-position { overflow: auto; }
+.shared-position .brand { text-decoration: none; }
+.shared-position .title-label { margin: 0; }
+#sharedReset { margin-left: auto; flex: none; }
+.shared-position .board-area { gap: 8px; }
+.shared-position .mv { grid-template-columns: 36px minmax(0, 1fr); }
+.shared-position .mv-go { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; height: 100%; }
+.shared-status { margin: 0; min-height: 24px; padding: 3px 10px; border-radius: 8px; background: var(--surface); font-size: 12px; text-align: center; }
+@media (min-width: 901px) {
+  .shared-position .app { min-height: 520px; }
+  .shared-main { grid-template-columns: minmax(0, 1fr) clamp(245px, 26vw, 445px); }
 }
 @media (max-width: 900px) {
-  .shared-main { padding-inline: 8px; }
+  .shared-position .app { height: auto; min-height: 100dvh; overflow: visible; }
+  .shared-position .topbar { padding-right: 8px; }
+  .shared-position .navbar { padding-bottom: 6px; }
+  .shared-position:not(.kifu-open) .kifu-card { visibility: hidden; }
 }

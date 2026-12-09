@@ -19,8 +19,19 @@ MAX_SHARE_REQUEST = 1024 * 1024
 MAX_SHARES_PER_ACCOUNT = 30
 KEEP_SHARES = 300
 CARD_SIZE = (1200, 628)
-PUBLIC_HEADERS = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow"}
-VIEWER = Path(__file__).resolve().parents[1] / "web" / "shared-position.html"
+PUBLIC_HEADERS = {"Cache-Control": "no-store, no-transform", "X-Robots-Tag": "noindex"}
+WEB = Path(__file__).resolve().parents[1] / "web"
+
+
+def checked_replay(replay, sfen):
+    if not isinstance(replay, dict):
+        raise ValueError
+    start, moves, ply = replay["start"], replay["moves"], replay["ply"]
+    if (not valid_sfen(start) or not isinstance(moves, list) or len(moves) >= 20_000
+            or not all(valid_move(move) for move in moves)
+            or type(ply) is not int or not 0 <= ply <= len(moves) or (ply == 0 and start != sfen)):
+        raise ValueError
+    return dict(start=start, moves=moves, ply=ply)
 
 
 def create_share(records, account, body):
@@ -43,6 +54,8 @@ def create_share(records, account, body):
             raise ValueError
         metadata = dict(sfen=data["sfen"], flipped=data["flipped"], lastMove=last, title=title, evaluation=evaluation,
                         theme={key: theme[key] for key in keys})
+        if "replay" in data:
+            metadata["replay"] = checked_replay(data["replay"], data["sfen"])
         document = json.dumps(metadata, ensure_ascii=False).encode("utf-8")
         encoded = data["image"]
         if not isinstance(encoded, str):
@@ -99,17 +112,20 @@ def share_page(records, origin, sid):
     document = get_share(records, sid)
     data = json.loads(document)
     title = escape(data["title"] or "共有局面", quote=True)
-    description = escape(data["evaluation"] or "リンクを開いて駒を動かせます。", quote=True)
+    action = "リンクを開くと、棋譜を最初から再生できます。" if data.get("replay") else "リンクを開いて駒を動かせます。"
+    description = escape(" ".join(filter(None, (data["evaluation"], action))), quote=True)
     url = escape(f"{origin}/s/{sid}", quote=True)
     card = f"{url}/card.jpg"
-    return HTMLResponse(
-        VIEWER.read_text(encoding="utf-8").replace("<!-- SHARE_META -->", f"""
+    meta = f"""
         <title>{title} | ShogiAnalyzer Wasm</title>
+        <link rel="canonical" href="{url}">
         <meta property="og:type" content="website">
+        <meta property="og:site_name" content="ShogiAnalyzer Wasm">
         <meta property="og:url" content="{url}">
         <meta property="og:title" content="{title}">
         <meta property="og:description" content="{description}">
         <meta property="og:image" content="{card}">
+        <meta property="og:image:secure_url" content="{card}">
         <meta property="og:image:type" content="image/jpeg">
         <meta property="og:image:width" content="{CARD_SIZE[0]}">
         <meta property="og:image:height" content="{CARD_SIZE[1]}">
@@ -118,10 +134,18 @@ def share_page(records, origin, sid):
         <meta name="twitter:description" content="{description}">
         <meta name="twitter:image" content="{card}">
         <meta name="twitter:image:alt" content="{title}の将棋盤">
-        """).replace("<!-- SHARE_DATA -->", f'<div id="sharedData" hidden>{escape(document)}</div>'),
-        headers=PUBLIC_HEADERS,
-    )
+        """
+    app = (WEB / "index.html").read_text(encoding="utf-8")
+    viewer = (WEB / "shared-position.html").read_text(encoding="utf-8")
+    # The signed-in app owns the markup of the board and move controls.
+    for name in ("BOARD_STAGE", "PLY_NAV"):
+        component = app.split(f"<!-- {name}_START -->", 1)[1].split(f"<!-- {name}_END -->", 1)[0]
+        viewer = viewer.replace(f"<!-- {name} -->", component)
+    viewer = viewer.replace("<!-- SHARE_META -->", meta).replace(
+        "<!-- SHARE_DATA -->", f'<div id="sharedData" hidden>{escape(document)}</div>')
+    return HTMLResponse(viewer, headers=PUBLIC_HEADERS)
 
 
 def share_card(records, sid):
-    return Response(get_share(records, sid, card=True), media_type="image/jpeg", headers=PUBLIC_HEADERS)
+    return Response(get_share(records, sid, card=True), media_type="image/jpeg",
+                    headers={**PUBLIC_HEADERS, "Cross-Origin-Resource-Policy": "cross-origin"})

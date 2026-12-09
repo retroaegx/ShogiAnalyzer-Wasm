@@ -58,7 +58,7 @@ export function wireShareDialog({ els, getPayload, renderImage, publish, showDia
   function describe() {
     els.shareNote.hidden = false;
     els.shareNote.textContent = els.shareWithLink.checked
-      ? "公開リンクは誰でも開けます。共有するのは、表示中の局面と画像です。古いリンクは公開件数の上限により削除される場合があります。"
+      ? "リンクを知っている人は、表示中の棋譜を最初から最後まで再生できます。棋譜名・コメント・別の分岐は公開されません。古いリンクは削除される場合があります。"
       : "投稿画面で画像を貼り付けるか、保存した画像を添付してください。";
   }
 
@@ -91,9 +91,8 @@ export function wireShareDialog({ els, getPayload, renderImage, publish, showDia
   }
 
   function intent(site, text, url) {
-    const postText = url && site !== "x" ? [text, url].filter(Boolean).join("\n") : text;
+    const postText = [text, url].filter(Boolean).join("\n");
     const params = new URLSearchParams({ text: postText });
-    if (url && site === "x") params.set("url", url);
     return (site === "x" ? "https://x.com/intent/post?" : "https://bsky.app/intent/compose?") + params;
   }
 
@@ -124,7 +123,10 @@ export function wireShareDialog({ els, getPayload, renderImage, publish, showDia
   }
 
   els.shareBtn.onclick = openShare;
-  els.shareWithLink.onchange = describe;
+  els.shareWithLink.onchange = () => {
+    els.shareLink.disabled = !els.shareWithLink.checked;
+    describe();
+  };
   els.shareSave.onclick = () => { if (prepared) saveImage(prepared); };
   els.shareCopy.onclick = async () => {
     if (!prepared) return;

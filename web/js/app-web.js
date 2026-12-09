@@ -1,5 +1,5 @@
 import { openStore } from "./browser-store.js";
-import { createBoard } from "./board.js?v=shared-position";
+import { createBoard } from "./board.js?v=share-replay";
 import { UsiEngine, MODEL, MODEL_BYTES, downloadModel } from "./engine.js?v=model-download";
 import { appendMove, currentLine, exportGame, importGame, newGame, positionCommand } from "./game.js";
 import { kifMove, kifPv, moveTarget } from "./shogi.js";
@@ -8,10 +8,11 @@ import { recordApi, RecordConflict } from "./record-api.js?v=account-preferences
 import { openWorkspace } from "./workspace.js?v=account-preferences";
 import { displaySettings } from "./display-settings.js?v=account-preferences";
 import { createDialogs } from "./dialogs.js";
-import { wireShareDialog } from "./share_dialog.js?v=position-share";
+import { wireShareDialog } from "./share_dialog.js?v=share-replay";
 import { HANDICAPS } from "./handicaps.js";
 import { createEvalGraph } from "./eval-graph.js?v=batch-lock";
 import { setupInstallSuggestion } from "./install-suggestion.js?v=pc-prompt";
+import { renderPositionNavigation, wireKifuDrawer, wirePositionNavigation } from "./position-navigation.js";
 
 const $ = id => document.getElementById(id);
 let session, store, records, workspace, game, board, revision = null;
@@ -340,12 +341,8 @@ function render() {
   const current = path.indexOf(game.current);
   $("titleLabel").textContent = game.title;
   $("commentInput").value = node().comment;
-  $("plySlider").max = path.length - 1;
-  $("plySlider").value = current;
-  $("plyNow").textContent = current;
-  $("plyMax").textContent = path.length - 1;
+  renderPositionNavigation(current, path.length - 1, position().currentPlayer);
   $("kifuSub").textContent = `${path.length - 1}手`;
-  $("turnChip").textContent = position().currentPlayer === "sente" ? "▲先手番" : "△後手番";
   const moves = $("moveList"), scrollTop = moves.scrollTop;
   moves.replaceChildren(...path.map((id, i) => {
     const row = element("li", "mv");
@@ -707,13 +704,7 @@ async function library() {
 }
 
 function wire() {
-  function setDrawer(open) {
-    document.body.classList.toggle("kifu-open", open);
-    $("kifuBackdrop").hidden = !open;
-    $("kifuDrawerBtn").setAttribute("aria-expanded", String(open));
-  }
-  $("kifuDrawerBtn").onclick = () => setDrawer(!document.body.classList.contains("kifu-open"));
-  $("kifuDrawerClose").onclick = $("kifuBackdrop").onclick = () => setDrawer(false);
+  const setDrawer = wireKifuDrawer();
   $("titleEditBtn").onclick = () => {
     $("title").value = game.title;
     $("titleDialog").returnValue = "";
@@ -786,10 +777,12 @@ function wire() {
     getPayload: () => {
       if (!sessionActive()) return null;
       const { id, sfen, move } = node();
-      const ply = currentLine(game).indexOf(id);
+      const path = currentLine(game);
+      const ply = path.indexOf(id);
       const best = linesFor(id)[0];
       const { uiTheme, boardTheme, pieceTheme, coords } = options;
       return { sfen, flipped, lastMove: options.showLast ? move : null,
+        replay: { start: game.start, moves: path.slice(1).map(key => game.nodes[key].move), ply },
         title: ply ? `${ply}手目 ${labelMove(id)}` : "開始局面",
         evaluation: best ? `評価値 ${scoreText(best, sfen)} ${verdict(senteScore(best, sfen))}` : "",
         theme: { uiTheme, boardTheme, pieceTheme, coords } };
@@ -862,12 +855,11 @@ function wire() {
       if (text && $("importDialog").open && !$("importText").value) $("importText").value = text;
     } catch {}
   };
-  $("btnStart").onclick = () => jump("root");
-  $("btnPrev").onclick = () => byPly(-1);
-  $("btnNext").onclick = () => byPly(1);
-  $("btnEnd").onclick = () => jump(currentLine(game).at(-1));
-  $("flipBtn").onclick = () => { flipped = !flipped; board.flip(); scheduleCache(); };
-  $("plySlider").oninput = event => jump(currentLine(game)[Number(event.target.value)]);
+  wirePositionNavigation({
+    start: () => jump("root"), previous: () => byPly(-1), next: () => byPly(1),
+    end: () => jump(currentLine(game).at(-1)), seek: ply => jump(currentLine(game)[ply]),
+    flip: () => { flipped = !flipped; board.flip(); scheduleCache(); },
+  });
   $("commentInput").oninput = event => { node().comment = event.target.value; scheduleCache(); };
   $("handicap").replaceChildren(...HANDICAPS.map(([name, sfen]) => new Option(name, sfen ?? "")));
   $("newGameBtn").onclick = () => {

@@ -181,4 +181,16 @@ class RecordTests(TestCase):
         card = public.get(path + "/card.jpg")
         self.assertEqual(card.headers["Content-Type"], "image/jpeg")
         self.assertEqual(Image.open(BytesIO(card.content)).size, (1200, 628))
-        self.assertEqual(public.head(path + "/card.jpg").status_code, 200)
+        for resource in (path, path + "/card.jpg"):
+            self.assertEqual(public.head(resource, headers={"User-Agent": "Twitterbot/1.0"}).status_code, 200)
+
+        replay = dict(start=START, moves=["7g7f", "3c3d"], ply=0, comment="private-replay-comment")
+        for bad in ({"ply": True}, {"ply": -1}, {"ply": 3}, {"moves": ["_invalid_"]}):
+            self.assertEqual(owner.post("/api/shares", json={**body, "replay": {**replay, **bad}}).status_code, 422)
+        linked = owner.post("/api/shares", json={**body, "replay": replay})
+        self.assertEqual(linked.status_code, 201)
+        viewer = public.get(linked.json()["path"])
+        self.assertIn("7g7f", viewer.text)
+        self.assertIn('id="btnStart"', viewer.text)
+        self.assertIn('id="boardStage"', viewer.text)
+        self.assertNotIn("private-replay-comment", viewer.text)
