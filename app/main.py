@@ -1,4 +1,3 @@
-import os
 from urllib.parse import urlencode
 
 from fastapi import FastAPI, Request
@@ -9,7 +8,6 @@ from requests import RequestException
 
 from .auth import GoogleLogin, AUTHORIZE, FLOW_AGE, SESSION_AGE
 from .config import RECORDS, ROOT, RUNTIME, load
-from .models import download_urls
 from .records import Records, make_router
 
 WEB = ROOT / "web"
@@ -90,18 +88,6 @@ def create_app(config=None, records_path=RECORDS):
             return JSONResponse({"error": "sign_in_required"}, status_code=401)
         return {"account": current["account"], "expiresAt": current["exp"] * 1000,
                 "engineReady": (RUNTIME / "yaneuraou.wasm").is_file()}
-
-    @app.get("/api/model/downloads")
-    def model_downloads(request: Request):
-        if not user(request):
-            return JSONResponse({"error": "sign_in_required"}, status_code=401)
-        token = os.environ.get("SHOGI_MODEL_GITHUB_TOKEN") or config.get("model_github_token")
-        if not token:
-            return JSONResponse({"error": "model_download_unconfigured"}, status_code=503)
-        try:
-            return download_urls(token)
-        except (RequestException, ValueError):
-            return JSONResponse({"error": "model_download_unavailable"}, status_code=502)
 
     @app.get("/")
     @app.get("/index.html")
