@@ -547,6 +547,37 @@ function modelDownloadStatus(message, received = null) {
   }
 }
 
+async function showLicense(modelOnly = false) {
+  const dialog = $("licenseDialog");
+  const body = $("licenseDialogBody");
+  const title = $("licenseDialogTitle");
+  title.textContent = modelOnly ? "評価関数のライセンス" : "ライセンスとデータの扱い";
+  const status = element("p", "", "読み込んでいます…");
+  status.setAttribute("role", "status");
+  body.replaceChildren(status);
+  dialog.showModal();
+  body.scrollTop = 0;
+  try {
+    const response = await fetch(modelOnly ? "/license/model.txt" : "/license", { cache: "no-cache" });
+    if (!response.ok) throw new Error();
+    const source = await response.text();
+    if (!dialog.open || !body.contains(status)) return;
+    if (modelOnly) {
+      body.replaceChildren(element("pre", "", source));
+      return;
+    }
+    const content = new DOMParser().parseFromString(source, "text/html").querySelector(".license-content");
+    if (!content) throw new Error();
+    for (const link of content.querySelectorAll("a")) {
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+    }
+    body.replaceChildren(content);
+  } catch {
+    status.textContent = "ライセンスを読み込めませんでした。";
+  }
+}
+
 function openModelDownload() {
   if (loading || engine || !sessionActive() || !session.engineReady || !store) return;
   $("modelDownloadStatus").textContent = "ダウンロードしますか？";
@@ -728,7 +759,14 @@ function wire() {
   };
   window.addEventListener("resize", () => setMenuLoad(false));
   $("settingsBtn").onclick = () => dialogs.showDialog($("dlgSettings"));
-  $("licenseBtn").onclick = () => { location.href = "/license"; };
+  $("licenseBtn").onclick = () => showLicense();
+  $("modelLicenseBtn").onclick = () => showLicense(true);
+  $("licenseClose").onclick = () => $("licenseDialog").close();
+  $("licenseDialog").addEventListener("close", () => {
+    if (document.activeElement !== document.body) return;
+    if ($("modelDownloadOverlay").open) $("modelLicenseBtn").focus();
+    else $(window.matchMedia("(max-width: 900px)").matches ? "menuBtn" : "licenseBtn").focus();
+  });
   $("engineSettingsBtn").onclick = () => {
     $("batchSeconds").value = batchSeconds;
     $("engineSettingsStatus").textContent = "";
