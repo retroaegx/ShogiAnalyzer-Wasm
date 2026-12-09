@@ -1,30 +1,48 @@
-from urllib.parse import urlencode
+from hashlib import sha256
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from google.auth.exceptions import GoogleAuthError
 from requests import RequestException
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .auth import GoogleLogin, AUTHORIZE, FLOW_AGE, SESSION_AGE
-from .config import RECORDS, ROOT, RUNTIME, load
+from .config import RECORDS, ROOT, RUNTIME, load, validate_origin
 from .records import Records, make_router
 
 WEB = ROOT / "web"
 SESSION = "shogi_session"
 FLOW = "shogi_google_flow"
+PAGE_CSP = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; "
+    "img-src 'self'; font-src 'self'; connect-src 'self' https://raw.githubusercontent.com; "
+    "worker-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+)
+ENGINE_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'"
 
 
 def create_app(config=None, records_path=RECORDS):
     config = config or load()
+    origin = validate_origin(config["origin"])
+    config = {**config, "origin": origin}
     auth = GoogleLogin(config)
-    secure = config["origin"].startswith("https://")
+    secure = origin.startswith("https://")
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=[urlsplit(origin).hostname], www_redirect=False)
+    records = Records(records_path)
+
+    def session_cookie(request):
+        token = request.cookies.get(SESSION)
+        data = auth.unseal("session", token)
+        return (data, sha256(token.encode()).digest()) if data else (None, None)
 
     def user(request):
-        return auth.unseal("session", request.cookies.get(SESSION))
+        data, signature = session_cookie(request)
+        return data if data and not records.session_revoked(signature) else None
 
-    app.include_router(make_router(Records(records_path), user, config["origin"]))
+    app.include_router(make_router(records, user, origin))
 
     def cookie(response, name, value, age):
         response.set_cookie(name, value, max_age=age, httponly=True, secure=secure, samesite="lax")
@@ -34,7 +52,15 @@ def create_app(config=None, records_path=RECORDS):
         response = await call_next(request)
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Content-Type-Options"] = "nosniff"
-        path = request.url.path
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        if secure:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        path = request.scope["path"]
+        if response.headers.get("content-type", "").startswith("text/html"):
+            response.headers["Content-Security-Policy"] = PAGE_CSP
+        if path in ("/engine/usi-worker.js", "/engine/yaneuraou.worker.js"):
+            response.headers["Content-Security-Policy"] = ENGINE_CSP
         if path.startswith(("/auth/", "/api/")) or path in ("/", "/index.html", "/login"):
             response.headers["Cache-Control"] = "no-store"
         if path not in ("/login", "/healthz") and not path.startswith("/auth/"):
@@ -76,6 +102,9 @@ def create_app(config=None, records_path=RECORDS):
     def logout(request: Request):
         if request.headers.get("origin") != config["origin"]:
             return PlainTextResponse("Forbidden", 403)
+        data, signature = session_cookie(request)
+        if data:
+            records.revoke_session(signature, data["exp"])
         response = JSONResponse({"ok": True})
         for name in (SESSION, FLOW):
             response.delete_cookie(name, secure=secure, httponly=True, samesite="lax")
@@ -113,9 +142,11 @@ def create_app(config=None, records_path=RECORDS):
                  "COPYING": "text/plain", "source.tar.gz": "application/gzip"}
         if name not in types or not (RUNTIME / name).is_file():
             return PlainTextResponse("Not found", 404)
-        if name not in ("COPYING", "source.tar.gz") and not user(request):
+        public = name in ("COPYING", "source.tar.gz")
+        if not public and not user(request):
             return PlainTextResponse("Unauthorized", 401)
-        return FileResponse(RUNTIME / name, media_type=types[name], headers={"Cache-Control": "no-cache"})
+        cache = "no-cache" if public else "private, no-store"
+        return FileResponse(RUNTIME / name, media_type=types[name], headers={"Cache-Control": cache})
 
     for directory in ("js", "icons", "board-theme"):
         app.mount("/" + directory, StaticFiles(directory=WEB / directory), name=directory)

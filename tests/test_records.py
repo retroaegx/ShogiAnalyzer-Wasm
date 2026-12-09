@@ -1,6 +1,10 @@
+from contextlib import closing
+import json
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -8,6 +12,8 @@ from fastapi.testclient import TestClient
 from app.auth import GoogleLogin, SESSION_AGE
 from app.main import create_app, SESSION
 from test_auth import CONFIG
+
+START = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"
 
 
 class RecordTests(TestCase):
@@ -18,8 +24,9 @@ class RecordTests(TestCase):
         self.id = str(uuid4())
         self.url = "/api/games/" + self.id
         self.game = {
-            "id": self.id, "title": "テスト棋譜", "start": "test", "current": "root",
-            "nodes": {"root": {}}, "preferred": {}, "evals": {"root": [{"value": 120}]},
+            "id": self.id, "title": "テスト棋譜", "start": START, "current": "root",
+            "nodes": {"root": dict(id="root", parent=None, sfen=START, move=None, children=[], comment="")},
+            "preferred": {}, "evals": {"root": [dict(index=1, depth=12, type="cp", value=120, pv=["7g7f"])]},
         }
 
     def client(self, account=None, expected_account=None):
@@ -61,3 +68,38 @@ class RecordTests(TestCase):
         self.assertEqual(client.delete(self.url, headers={"If-Match": '"2"'}).status_code, 200)
         self.assertEqual(client.get("/api/games").json(), [])
         self.assertEqual(client.put(self.url, json=self.game, headers={"If-None-Match": "*"}).status_code, 412)
+
+    def test_rejects_invalid_record_and_enforces_storage_after_retries(self):
+        client = self.client("alice")
+        create = {"If-None-Match": "*"}
+        self.assertEqual(client.put(self.url, content="{}", headers=create).status_code, 415)
+        self.assertEqual(client.put(self.url, json={**self.game, "preferred": {"root": "root"}},
+                                    headers=create).status_code, 422)
+        child = str(uuid4())
+        nodes = {**self.game["nodes"],
+                 child: dict(id=child, parent=child, sfen=START, move="7g7f", children=[child], comment="")}
+        self.assertEqual(client.put(self.url, json={**self.game, "nodes": nodes}, headers=create).status_code, 422)
+        with patch("app.records.MAX_ACCOUNT_BYTES", 600):
+            self.assertEqual(client.put(self.url, json=self.game, headers=create).status_code, 200)
+            self.assertEqual(client.put(self.url, json=self.game, headers=create).status_code, 200)
+            new_id = str(uuid4())
+            new_url = "/api/games/" + new_id
+            new_game = {**self.game, "id": new_id}
+            self.assertEqual(client.put(new_url, json=new_game, headers=create).status_code, 507)
+            self.assertEqual(client.delete(self.url, headers={"If-Match": '"1"'}).status_code, 200)
+            self.assertEqual(client.put(new_url, json=new_game, headers=create).status_code, 200)
+
+    def test_existing_database_is_migrated_and_still_counted_in_quota(self):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("""
+                CREATE TABLE records (account TEXT NOT NULL, id TEXT NOT NULL, revision INTEGER NOT NULL,
+                  updated_at INTEGER NOT NULL, title TEXT NOT NULL, document TEXT, PRIMARY KEY (account, id))
+            """)
+            db.execute("INSERT INTO records VALUES (?, ?, 1, 0, ?, ?)",
+                       ("alice", self.id, self.game["title"], json.dumps(self.game, ensure_ascii=False)))
+        client = self.client("alice")
+        self.assertEqual(client.get(self.url).json(), {"game": self.game, "revision": 1})
+        with patch("app.records.MAX_ACCOUNT_BYTES", 1):
+            self.assertEqual(client.put(self.url, json={**self.game, "title": "longer " * 20},
+                                        headers={"If-Match": '"1"'}).status_code, 507)
+        self.assertEqual(client.get(self.url).json()["revision"], 1)

@@ -24,12 +24,17 @@ class GoogleLoginTests(TestCase):
     def test_protected_resource_and_logout(self):
         self.assertEqual(self.client.get("/").headers["location"], "/login")
         self.assertEqual(self.client.get("/api/session").status_code, 401)
-        self.client.cookies.set(SESSION, self.auth.seal("session", {"account": "user-a"}, SESSION_AGE))
+        token = self.auth.seal("session", {"account": "user-a"}, SESSION_AGE)
+        self.client.cookies.set(SESSION, token)
         self.assertEqual(self.client.get("/api/session").json()["account"], "user-a")
         self.assertEqual(self.client.post("/auth/logout", headers={"origin": "https://other.example"}).status_code, 403)
         response = self.client.post("/auth/logout", headers={"origin": CONFIG["origin"]})
         self.assertEqual(response.status_code, 200)
         self.assertIn("Max-Age=0", response.headers["set-cookie"])
+        self.client.cookies.set(SESSION, token)
+        self.assertEqual(self.client.get("/api/session").status_code, 401)
+        self.client.cookies.set(SESSION, self.auth.seal("session", {"account": "user-a", "sid": "other"}, SESSION_AGE))
+        self.assertEqual(self.client.get("/api/session").status_code, 200)
         self.assertEqual(self.client.get("/").headers["cross-origin-embedder-policy"], "require-corp")
 
     def test_tampered_and_expired_sessions(self):
@@ -46,7 +51,9 @@ class GoogleLoginTests(TestCase):
             params = parse_qs(urlsplit(start.headers["location"]).query)
             self.assertEqual(params["redirect_uri"], [CONFIG["origin"] + "/auth/callback"])
             self.assertEqual(params["code_challenge_method"], ["S256"])
+            self.assertEqual(params["scope"], ["openid"])
             token_response = Mock()
+            token_response.status_code = 200
             token_response.json.return_value = {"id_token": "ephemeral-jwt", "access_token": "ephemeral-access"}
             claims = dict(sub=subject, email=email, name="test person", nonce=params["nonce"][0])
             with patch("app.auth.requests.post", return_value=token_response), \
@@ -56,7 +63,7 @@ class GoogleLoginTests(TestCase):
             self.assertEqual(finish.headers["location"], "/")
             self.assertEqual(self.client.cookies.get(FLOW), None)
             cookie = self.auth.unseal("session", self.client.cookies.get(SESSION))
-            self.assertEqual(set(cookie), {"account", "exp"})
+            self.assertEqual(set(cookie), {"account", "exp", "sid"})
             return cookie["account"]
 
         first = complete("first-account", "old@example.com")
@@ -69,3 +76,25 @@ class GoogleLoginTests(TestCase):
             result = self.client.get("/auth/callback?state=wrong&code=code")
             exchange.assert_not_called()
         self.assertEqual(result.headers["location"], "/login?failed=1")
+
+    def test_host_and_browser_protection(self):
+        self.assertEqual(self.client.get("/login", headers={"Host": "other.example"}).status_code, 400)
+        headers = self.client.get("/login").headers
+        self.assertEqual(headers["strict-transport-security"], "max-age=31536000")
+        self.assertEqual(headers["x-frame-options"], "DENY")
+        self.assertIn("frame-ancestors 'none'", headers["content-security-policy"])
+        self.assertEqual(headers["cache-control"], "no-store")
+
+    def test_only_engine_build_inputs_are_public(self):
+        with TemporaryDirectory() as folder:
+            runtime = Path(folder)
+            (runtime / "yaneuraou.wasm").write_bytes(b"wasm")
+            (runtime / "source.tar.gz").write_bytes(b"source")
+            (runtime / "private.txt").write_text("private")
+            with patch("app.main.RUNTIME", runtime):
+                self.assertEqual(self.client.get("/engine/yaneuraou.wasm").status_code, 401)
+                self.assertEqual(self.client.get("/engine/source.tar.gz").status_code, 200)
+                self.assertEqual(self.client.get("/engine/private.txt").status_code, 404)
+                self.client.cookies.set(SESSION, self.auth.seal("session", {"account": "a"}, SESSION_AGE))
+                self.assertEqual(self.client.get("/engine/yaneuraou.wasm").headers["cache-control"],
+                                 "private, no-store")

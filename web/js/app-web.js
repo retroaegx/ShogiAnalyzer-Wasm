@@ -386,6 +386,7 @@ function wire() {
       const file = $("importFile").files[0];
       let text = $("importText").value;
       if (file) {
+        if (file.size > 6_000_000) throw new Error("棋譜ファイルは6MB以下を指定してください。");
         const bytes = await file.arrayBuffer();
         try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
         catch { text = new TextDecoder("shift_jis").decode(bytes); }

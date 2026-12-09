@@ -14,6 +14,7 @@ export function recordApi(account, onSignOut) {
     }
     if (response.status === 412) throw new RecordConflict();
     if (response.status === 413) throw new Error("棋譜と解析結果が保存サイズの上限（8MB）を超えています。");
+    if (response.status === 507) throw new Error("このアカウントのサーバー保存上限に達しました。");
     if (!response.ok) throw new Error("サーバーの棋譜を読み込み、または保存できませんでした。");
     return response.json();
   }

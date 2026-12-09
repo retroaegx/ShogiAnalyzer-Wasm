@@ -11,7 +11,7 @@ RUNTIME = ROOT / ".runtime"
 def validate_origin(value):
     url = urlsplit(value)
     if (not url.hostname or url.username or url.password or url.path or url.query or url.fragment
-            or any(c.isspace() for c in value)):
+            or any(c.isspace() or c in "*\\@" for c in value)):
         raise ValueError("公開URLには https://example.com のようにサイトの先頭部分だけ入力してください。")
     if url.scheme != "https" and not (url.scheme == "http" and url.hostname == "localhost"):
         raise ValueError("https を使ってください。開発用の http://localhost は例外です。")

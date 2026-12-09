@@ -66,6 +66,7 @@ export function parseSfen(sfenInput) {
         promoted = true;
         i += 1;
         pieceCh = rank[i];
+        if (!pieceCh || !PROMOTE_MAP[PIECE_MAP[pieceCh.toUpperCase()]]) return null;
       }
       const upper = pieceCh.toUpperCase();
       const base = PIECE_MAP[upper];

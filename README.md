@@ -23,7 +23,8 @@ Googleでログインし、PC・スマホのブラウザ内で棋譜を検討す
 
 ```powershell
 py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install --upgrade "pip>=26.3"
+.\.venv\Scripts\python.exe -m pip install --upgrade -r requirements.txt
 .\.venv\Scripts\python.exe setup.py
 .\.venv\Scripts\python.exe serve.py
 ```
@@ -32,14 +33,17 @@ py -3 -m venv .venv
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install --upgrade "pip>=26.3"
+.venv/bin/python -m pip install --upgrade -r requirements.txt
 .venv/bin/python setup.py
 .venv/bin/python serve.py
 ```
 
 初回の `setup.py` がやねうら王の固定リビジョンを公式GitHubから取得し、つようら王11micro対応のWasmをビルドします。評価関数は同じリポジトリの [model-downloadsブランチ](https://github.com/retroaegx/ShogiAnalyzer-Wasm/tree/model-downloads) で管理します。セットアップを中断した場合は再実行できます。エンジンだけを入れ直す場合は、Linux・macOSまたはWSLで `bash scripts/install-engine.sh` を実行します。初回のSDK取得は数百MBになる場合があります。これは運営者側のビルド用で、利用者のブラウザに配信するエンジンは約1.1MBです。
 
-公開環境ではHTTPSのリバースプロキシを `serve.py` に接続します。解析画面で返す `Cross-Origin-Opener-Policy` と `Cross-Origin-Embedder-Policy` は、スレッドを持つWasmを使うため保持してください。実行アカウントだけが `instance/` を読み取れるようにします。`instance/config.json` にはOAuthシークレットと署名鍵があり、`instance/records.sqlite3` には棋譜・解析結果が入ります。バックアップ時は、サーバーを停止して両方を保存するか、SQLiteのバックアップ機能でDBを取得してください。署名鍵を変更すると既存の棋譜を照合できなくなります。OAuthコールバックの認可コードを残さないよう、前段のプロキシやAPMでも認証URLのクエリ・Cookie・レスポンスの記録を無効にしてください。
+公開環境ではHTTPSのリバースプロキシを `serve.py` に接続します。プロキシは公開URLのホスト名を `Host` ヘッダーに渡してください。解析画面の `Cross-Origin-Opener-Policy` と `Cross-Origin-Embedder-Policy` は、スレッドを持つWasmを使うため保持してください。OAuthコールバックの認可コードを残さないよう、前段のプロキシやAPMでも認証URLのクエリ・Cookie・レスポンスの記録を無効にしてください。外部公開する際は、前段でも接続・認証リクエストの頻度とタイムアウトを制限し、データ保存先の空き容量を監視してください。
+
+実行アカウントだけが `instance/` を読み取れるようにします。`instance/config.json` にはOAuthシークレットと署名鍵があり、`instance/records.sqlite3` には棋譜・解析結果が入ります。バックアップ時は、サーバーを停止して両方を保存するか、SQLiteのバックアップ機能でDBを取得してください。署名鍵を変更すると既存の棋譜を照合できなくなります。
 
 ## 利用者の初回起動
 
@@ -49,9 +53,9 @@ python3 -m venv .venv
 
 ## プライバシーと保存期間
 
-- Googleの認可コードをサーバーで交換し、IDトークンと `nonce` を検証します。Googleログインのフローでメールがトークンに含まれることはあります。アプリはメール、プロフィール、Googleの生の`sub`、Googleトークンを保存・ログ出力しません。
-- 照合には検証済みの `sub` からサーバーの秘密鍵で計算したアプリ専用の仮名IDを使います。ログインCookieの有効期間は8時間です。
-- 棋譜・コメント・解析結果は仮名IDごとに保存します。保存期限はなく、同じGoogleアカウントでログインした端末から開けます。棋譜一覧の「削除」で棋譜と解析結果を削除できます。削除済み棋譜が旧版から再登録されないよう、削除後も照合用のIDと改訂番号を保持します。
+- Googleの認可コードをサーバーで交換し、IDトークンと `nonce` を検証します。認証で要求するスコープは `openid` です。アプリはメール、プロフィール、Googleの生の`sub`、Googleトークンを保存・ログ出力しません。
+- 照合には検証済みの `sub` からサーバーの秘密鍵で計算したアプリ専用の仮名IDを使います。ログインCookieの有効期間は8時間です。ログアウトすると、そのログインで発行されたCookieがサーバー側でも失効します。
+- 棋譜・コメント・解析結果は仮名IDごとに保存します。保存期限はなく、同じGoogleアカウントでログインした端末から開けます。保存容量の上限は1棋譜8 MiB、1アカウント128 MiBです。棋譜一覧の「削除」で棋譜と解析結果を削除できます。旧版から再登録されないよう保持する削除済みIDを含めて、1アカウント20,000件までです。
 - 旧版の端末内データは、同じURL・ブラウザで該当のGoogleアカウントにログインすると移行します。ブラウザ内に残っている分が対象です。同じ棋譜がサーバーにあるときはサーバー側を優先します。
 
 ## ライセンス
