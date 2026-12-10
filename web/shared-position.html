@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#05150f">
   <!-- SHARE_META -->
   <link rel="icon" href="/icons/favicon-32.webp">
-  <link rel="stylesheet" href="/app.css?v=shared-footer">
-  <script type="module" src="/wasm-ui/shared-position.js?v=shared-settings"></script>
+  <link rel="stylesheet" href="/app.css?v=shared-analysis">
+  <script type="module" src="/wasm-ui/shared-position.js?v=shared-analysis"></script>
 </head>
 <body class="shared-position">
   <!-- SHARE_DATA -->
@@ -33,7 +33,12 @@
         <p class="shared-status" id="sharedReplayNotice" hidden></p>
         <noscript><p>棋譜を再生するにはJavaScriptを有効にしてください。</p></noscript>
       </section>
-      <aside class="side" aria-label="共有棋譜">
+      <aside class="side" aria-label="解析結果と共有棋譜">
+        <section class="card analysis-card" id="sharedAnalysis" hidden>
+          <header class="card-head"><h2>解析結果</h2></header>
+          <!-- EVAL_SUMMARY -->
+        </section>
+        <!-- EVAL_GRAPH -->
         <section class="card kifu-card" id="kifuCard" aria-label="棋譜">
           <header class="card-head">
             <h2>棋譜</h2>

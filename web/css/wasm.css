@@ -194,6 +194,8 @@ body.shared-position { overflow: auto; }
 .shared-position .board-area { gap: 8px; }
 .shared-position .mv { grid-template-columns: 36px minmax(0, 1fr); }
 .shared-position .mv-go { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; height: 100%; }
+.shared-position[data-has-analysis] .mv { grid-template-columns: 36px minmax(0, 1fr) 70px; }
+.shared-position .pv-list { max-height: 156px; }
 .shared-status { margin: 0; min-height: 24px; padding: 3px 10px; border-radius: 8px; background: var(--surface); font-size: 12px; text-align: center; }
 #sharedReplayNotice { max-width: calc(100% - 16px); }
 .shared-position[data-replay-missing] #kifuDrawerBtn { display: none; }
@@ -203,9 +205,17 @@ body.shared-position { overflow: auto; }
   .shared-footer { justify-content: flex-end; padding-inline: var(--gap); }
 }
 @media (max-width: 900px) {
-  .shared-position .app { height: auto; min-height: 100dvh; overflow: visible; }
+  .shared-position .app { height: auto; min-height: 100dvh; grid-template-rows: var(--topbar-h) minmax(min-content, 1fr) auto; overflow: visible; }
+  .shared-position .side { flex: none; gap: 8px; }
   .shared-position .topbar { padding-right: 8px; }
   .shared-position .title-field { min-width: 0; }
   .shared-position .navbar { padding-bottom: 6px; }
+  .shared-position :is(.analysis-card, .graph-card) { margin-inline: 6px; }
+  .shared-position .analysis-card > .card-head, .shared-position .graph-card > .card-head { display: flex; }
+  .shared-position .analysis-card .eval-summary { display: flex; }
+  .shared-position .analysis-card .pv-list { display: flex; }
+  .shared-position .graph-card { flex: none; }
+  .shared-position .graph-wrap { flex: none; }
+  .shared-position .graph { height: 120px; }
   .shared-position:not(.kifu-open) .kifu-card { visibility: hidden; }
 }

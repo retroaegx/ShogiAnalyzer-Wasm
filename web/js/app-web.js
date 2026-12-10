@@ -1,8 +1,9 @@
+import { renderEvaluation, scoreText, senteScore, verdict } from "./analysis-display.js";
 import { openStore } from "./browser-store.js";
 import { createBoard } from "./board.js?v=share-replay";
 import { UsiEngine, MODEL, MODEL_BYTES, downloadModel } from "./engine.js?v=model-download";
 import { appendMove, currentLine, exportGame, newGame, positionCommand } from "./game.js";
-import { kifMove, kifPv, moveTarget } from "./shogi.js";
+import { kifMove, moveTarget } from "./shogi.js";
 import { DEFAULT_START_SFEN, parseSfen } from "./vendor/sfen.js";
 import { recordApi, RecordConflict } from "./record-api.js?v=account-preferences";
 import { openWorkspace } from "./workspace.js?v=account-preferences";
@@ -10,7 +11,7 @@ import { displaySettings } from "./display-settings.js?v=account-preferences";
 import { copyKifu } from "./kifu-copy.js";
 import { wireKifuImport } from "./kifu-import.js";
 import { createDialogs } from "./dialogs.js";
-import { wireShareDialog } from "./share_dialog.js?v=share-actions";
+import { wireShareDialog } from "./share_dialog.js?v=shared-analysis";
 import { HANDICAPS } from "./handicaps.js";
 import { createEvalGraph } from "./eval-graph.js?v=batch-lock";
 import { setupInstallSuggestion } from "./install-suggestion.js?v=pc-prompt";
@@ -167,40 +168,6 @@ function labelMove(id) {
   return parent ? kifMove(parent.sfen, item.move, moveTarget(parent.move)) : "開始局面";
 }
 
-function senteScore(line, sfen) {
-  if (!line) return null;
-  const sign = sfen.split(" ", 2)[1] === "b" ? 1 : -1;
-  if (line.type === "cp") return sign * line.value;
-  return sign * (line.value > 0 ? 1 : -1) * (32000 - Math.min(Math.abs(line.value), 999));
-}
-
-function scoreText(line, sfen) {
-  const value = senteScore(line, sfen);
-  if (line.type === "mate") {
-    const distance = Math.abs(line.value);
-    return `${value > 0 ? "▲" : "△"}詰${distance && distance < 999 ? distance : ""}`;
-  }
-  return value > 0 ? "+" + value : String(value);
-}
-
-function verdict(value) {
-  const cp = Math.abs(value);
-  const side = value > 0 ? "先手" : "後手";
-  if (cp >= 30000) return side + "勝ち";
-  if (cp < 150) return "互角";
-  if (cp < 500) return side + "やや有利";
-  if (cp < 1200) return side + "有利";
-  if (cp < 2500) return side + "優勢";
-  return side + "勝勢";
-}
-
-function fmtNum(n) {
-  if (n >= 1e9) return `${(n / 1e9).toFixed(1)}G`;
-  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
-  if (n >= 1e3) return `${(n / 1e3).toFixed(0)}k`;
-  return String(n);
-}
-
 function renderMoveScore(id) {
   const score = document.getElementById("eval-" + id);
   if (!score) return;
@@ -277,65 +244,12 @@ function overlaySpecs(lines) {
 
 function renderAnalysis() {
   const lines = linesFor(game.current);
-  const sfen = node().sfen, previousTo = moveTarget(node().move);
-  const [best] = lines;
-  const value = senteScore(best, sfen);
-  const side = Math.abs(value) < 150 ? "even" : value > 0 ? "sente" : "gote";
-  const summary = best ? verdict(value) : batch ? "全解析中…" : enabled ? "思考中…" :
-    engine ? "解析停止中" : "エンジン未設定";
-  for (const id of ["evalScore", "miniScore"]) {
-    $(id).textContent = best ? scoreText(best, sfen) : "±0";
-    $(id).classList.toggle("minus", value < 0);
-    $(id).classList.toggle("no-score", !best);
-  }
-  for (const id of ["evalVerdict", "miniVerdict"]) {
-    $(id).textContent = summary;
-    $(id).dataset.side = side;
-  }
-  const winRate = 100 / (1 + Math.exp(-value / 600));
-  $("wrSente").textContent = Math.round(winRate) + "%";
-  $("wrGote").textContent = (100 - Math.round(winRate)) + "%";
-  $("wrFill").style.width = winRate.toFixed(1) + "%";
-  $("winRate").classList.toggle("none", !best);
-  $("miniDepth").textContent = best?.depth ? `${best.depth}/${best.seldepth || "-"}` : "";
-  const firstMove = best?.pv[0] ? kifPv(best.pv.slice(0, 1), sfen, previousTo)[0]?.text : "";
-  $("miniBest").replaceChildren();
-  if (batchPosition) $("miniBest").append(element("small", "", "全解析"), `${batchPosition.index + 1}/${batchPosition.total}`);
-  else if (firstMove) $("miniBest").append(element("small", "", "最善"), firstMove);
-  const meta = $("evalMeta");
-  meta.replaceChildren();
-  if (best) {
-    const row = element("div", "meta-depth");
-    const live = liveNode === game.current;
-    if (!live && enabled) row.append(element("small", "meta-state", "自動停止"));
-    else if (!live) row.append(element("small", "meta-state", "保存済み"));
-    row.append(element("small", "", "深さ"), element("b", "", best.depth), element("span", "", `/${best.seldepth || "-"}`));
-    if (live && best.time != null) row.append(element("small", "meta-time", `${(best.time / 1000).toFixed(1)}s`));
-    meta.append(row);
-    if (best.nodes) meta.append(element("div", "", `${fmtNum(best.nodes)} nodes${live && best.nps ? ` · ${fmtNum(best.nps)} nps` : ""}`));
-  }
-
-  $("pvHead").hidden = !lines.length;
-  $("pvList").replaceChildren(...(lines.length ? lines.map(line => {
-    const item = element("li", "pv");
-    const movesText = kifPv(line.pv.slice(0, 14), sfen, previousTo).map(move => move.text);
-    const [first, ...rest] = movesText;
-    const text = scoreText(line, sfen);
-    const moves = element("span", "pv-moves");
-    moves.append(element("b", "", first ?? ""), element("span", "pv-continuation", rest.join(" ")));
-    moves.title = movesText.join(" ");
-    const metrics = element("span", "pv-metrics");
-    metrics.append(element("span", "pv-depth", line.depth || "-"), element("span", "pv-nodes", line.nodes ? fmtNum(line.nodes) : "-"));
-    const playButton = button("", () => play(line.pv[0]));
-    playButton.className = "pv-play";
-    playButton.disabled = !first;
-    playButton.setAttribute("aria-label", first ? `${first}を指す` : "候補手を指す");
-    playButton.append(icon("play"));
-    item.append(element("span", "pv-idx", line.index), element("span", "pv-score " + (/^[-△]/.test(text) ? "minus" : "plus"), text),
-      moves, metrics, playButton);
-    return item;
-  }) : [element("li", "pv-empty", enabled ? "読み筋を計算中…" :
-    engine ? "解析をONにすると候補手と読み筋を表示します" : "解析エンジンを準備してください")]));
+  renderEvaluation({
+    lines, sfen: node().sfen, previousTo: moveTarget(node().move), enabled, batchPosition, play,
+    live: liveNode === game.current,
+    status: batch ? "全解析中…" : enabled ? "思考中…" : engine ? "解析停止中" : "エンジン未設定",
+    empty: enabled ? "読み筋を計算中…" : engine ? "解析をONにすると候補手と読み筋を表示します" : "解析エンジンを準備してください",
+  });
   board.setOverlay(overlaySpecs(lines));
   graph.render();
 }
@@ -827,8 +741,13 @@ function wire() {
       const ply = path.indexOf(id);
       const best = linesFor(id)[0];
       const { uiTheme, boardTheme, pieceTheme, coords } = options;
+      const evals = {};
+      path.forEach((key, index) => {
+        const lines = linesFor(key);
+        if (lines.length) evals[index] = lines.map(line => ({ ...line, pv: line.pv.slice(0, 14) }));
+      });
       return { sfen, flipped, lastMove: options.showLast ? move : null,
-        replay: { start: game.start, moves: path.slice(1).map(key => game.nodes[key].move), ply },
+        replay: { start: game.start, moves: path.slice(1).map(key => game.nodes[key].move), ply, evals },
         title: ply ? `${ply}手目 ${labelMove(id)}` : "開始局面",
         evaluation: best ? `評価値 ${scoreText(best, sfen)} ${verdict(senteScore(best, sfen))}` : "",
         theme: { uiTheme, boardTheme, pieceTheme, coords } };

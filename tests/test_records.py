@@ -189,7 +189,9 @@ class RecordTests(TestCase):
                     evaluation="評価値 +120", image=b64encode(image.getvalue()).decode(),
                     theme=dict(uiTheme="emerald", boardTheme="kaya_sansui", pieceTheme="mokume", coords="overlay"),
                     comment="private-comment", account="private-account",
-                    replay=dict(start=START, moves=["7g7f", "3c3d"], ply=0, comment="private-replay-comment"))
+                    replay=dict(start=START, moves=["7g7f", "3c3d"], ply=0, comment="private-replay-comment",
+                                evals={"0": [dict(index=1, depth=17, type="cp", value=122, pv=["7g7f"],
+                                                  comment="private-analysis-comment")]}))
         owner = self.client("alice")
         self.assertEqual(self.client().post("/api/shares", json=body).status_code, 401)
         self.assertEqual(self.client("bob", "alice").post("/api/shares", json=body).status_code, 403)
@@ -197,7 +199,7 @@ class RecordTests(TestCase):
         self.assertEqual(owner.post("/api/shares", json={**body, "image": "not-an-image"}).status_code, 422)
         self.assertEqual(owner.post("/api/shares", json={**body, "sfen": "invalid"}).status_code, 422)
         self.assertEqual(owner.post("/api/shares", json={key: value for key, value in body.items() if key != "replay"}).status_code, 422)
-        for bad in ({"ply": True}, {"ply": -1}, {"ply": 3}, {"moves": ["_invalid_"]}):
+        for bad in ({"ply": True}, {"ply": -1}, {"ply": 3}, {"moves": ["_invalid_"]}, {"evals": {"3": []}}):
             payload = {**body, "replay": {**body["replay"], **bad}}
             self.assertEqual(owner.post("/api/shares", json=payload).status_code, 422)
         result = owner.post("/api/shares", json=body)
@@ -217,6 +219,8 @@ class RecordTests(TestCase):
         self.assertNotIn("private-comment", page.text)
         self.assertNotIn("private-account", page.text)
         self.assertNotIn("private-replay-comment", page.text)
+        self.assertNotIn("private-analysis-comment", page.text)
+        self.assertIn("&quot;value&quot;: 122", page.text)
         self.assertIn("7g7f", page.text)
         self.assertIn('id="btnStart"', page.text)
         self.assertIn('id="boardStage"', page.text)

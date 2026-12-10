@@ -12,8 +12,8 @@
   <meta name="apple-mobile-web-app-title" content="ShogiAnalyzer Wasm">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="stylesheet" href="/app.css?v=share-actions">
-  <script type="module" src="/wasm-ui/app-web.js?v=share-actions"></script>
+  <link rel="stylesheet" href="/app.css?v=shared-analysis">
+  <script type="module" src="/wasm-ui/app-web.js?v=shared-analysis"></script>
 </head>
 <body>
   <div id="app" class="app" hidden>
@@ -149,6 +149,7 @@
             <div class="batch-bar"><i id="batchBar"></i></div>
             <span id="batchText">全解析中</span>
           </div>
+          <!-- EVAL_SUMMARY_START -->
           <div class="eval-summary">
             <div class="eval-main">
               <span class="eval-score" id="evalScore">—</span>
@@ -163,15 +164,18 @@
           </div>
           <div class="pv-head" id="pvHead" hidden><span></span><span>評価値</span><span>読み筋</span><span>深さ</span><span>ノード数</span><span></span></div>
           <ol class="pv-list" id="pvList"></ol>
+          <!-- EVAL_SUMMARY_END -->
         </section>
 
         <!-- Eval graph -->
-        <section class="card graph-card">
+        <!-- EVAL_GRAPH_START -->
+        <section class="card graph-card" id="graphCard">
           <header class="card-head">
             <h2>評価値の推移</h2>
           </header>
           <div class="graph-wrap"><canvas id="evalGraph" class="graph"></canvas></div>
         </section>
+        <!-- EVAL_GRAPH_END -->
 
         <!-- Kifu -->
         <!-- phone: this card becomes a drawer that slides in from the right -->
@@ -324,7 +328,7 @@
         </div>
         <label class="check"><input type="checkbox" id="optLegal" checked> 移動可能マスを表示</label>
         <label class="check"><input type="checkbox" id="optLastMove" checked> 最後に指した手を強調 <span class="legend red"></span></label>
-        <label class="check" data-account-only><input type="checkbox" id="optBestMove" checked> コンピュータの手（最善手 / 候補手）を表示 <span class="legend green"></span></label>
+        <label class="check"><input type="checkbox" id="optBestMove" checked> コンピュータの手（最善手 / 候補手）を表示 <span class="legend green"></span></label>
         <label class="check"><input type="checkbox" id="optNextMove" checked> 棋譜の次の手 / 分岐を表示 <span class="legend orange"></span></label>
         <label class="check"><input type="checkbox" id="optArrowLabels" checked> 矢印の横に「候補手」「指し手」などの文字を表示（OFF のときは候補手の評価値だけ）</label>
         <button type="button" id="logout" class="btn wasm-logout" data-account-only>ログアウト</button>

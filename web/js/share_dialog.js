@@ -57,7 +57,7 @@ export function wireShareDialog({ els, getPayload, renderImage, publish, showDia
   }
 
   function describe() {
-    els.shareNote.textContent = "リンクを知っている人が棋譜全体を再生できます。";
+    els.shareNote.textContent = "リンクを知っている人に棋譜と解析結果を公開します。";
     els.shareNote.hidden = !els.shareWithLink.checked;
   }
 

@@ -12,10 +12,10 @@ from fastapi import HTTPException
 from fastapi.responses import HTMLResponse, Response
 from PIL import Image
 
-from .record_validation import valid_move, valid_sfen
+from .record_validation import checked_evaluations, valid_move, valid_sfen
 
 SHARE_ID = re.compile(r"[A-Za-z0-9_-]{22}")
-MAX_SHARE_REQUEST = 1024 * 1024
+MAX_SHARE_REQUEST = 8 * 1024 * 1024
 MAX_SHARES_PER_ACCOUNT = 30
 KEEP_SHARES = 300
 CARD_SIZE = (1200, 628)
@@ -32,7 +32,15 @@ def checked_replay(replay, sfen):
             or not all(valid_move(move) for move in moves)
             or type(ply) is not int or not 0 <= ply <= len(moves) or (ply == 0 and start != sfen)):
         raise ValueError
-    return dict(start=start, moves=moves, ply=ply)
+    result = dict(start=start, moves=moves, ply=ply)
+    if "evals" in replay:
+        scores = checked_evaluations(replay["evals"], {str(i): None for i in range(len(moves) + 1)})
+        for lines in scores.values():
+            for line in lines:
+                line["pv"] = line["pv"][:14]
+        if scores:
+            result["evals"] = scores
+    return result
 
 
 def create_share(records, account, body):
@@ -138,7 +146,7 @@ def share_page(records, origin, sid):
     app = (WEB / "index.html").read_text(encoding="utf-8")
     viewer = (WEB / "shared-position.html").read_text(encoding="utf-8")
     # The signed-in app owns the markup of the board and move controls.
-    for name in ("BOARD_STAGE", "PLY_NAV", "KIFU_COPY", "DISPLAY_SETTINGS"):
+    for name in ("BOARD_STAGE", "PLY_NAV", "KIFU_COPY", "DISPLAY_SETTINGS", "EVAL_SUMMARY", "EVAL_GRAPH"):
         component = app.split(f"<!-- {name}_START -->", 1)[1].split(f"<!-- {name}_END -->", 1)[0]
         viewer = viewer.replace(f"<!-- {name} -->", component)
     viewer = viewer.replace("<!-- SHARE_META -->", meta).replace(
