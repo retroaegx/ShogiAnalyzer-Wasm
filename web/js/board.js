@@ -2,11 +2,12 @@ import { HAND_ORDER, PIECE_JA, canPromote, legalDrops, legalMovesFrom, moveTarge
 import { buildUsiDrop, buildUsiMove } from "./vendor/usi.js";
 import { createBoardLayout } from "./board-layout.js?v=shared-view-controls";
 import { createBoardOverlay } from "./board-overlay.js";
+import { createPromotionPicker } from "./promotion-picker.js";
 import { makeShareImage } from "./share-image.js";
 
-export function createBoard(getPosition, chooseMove, choosePromotion, { shared = false } = {}) {
+export function createBoard(getPosition, chooseMove, { shared = false } = {}) {
   const els = Object.fromEntries(["board", "boardArea", "boardStage", "boardBg", "boardGrid", "coordFiles",
-    "coordRanks", "boardOverlay", "miniEval"].map(id => [id, document.getElementById(id)]));
+    "coordRanks", "boardOverlay", "dragGhost", "miniEval"].map(id => [id, document.getElementById(id)]));
   els.navbar = document.querySelector(".navbar");
   els.analysisCtl = document.querySelector(".analysis-ctl");
   els.analyzeAllBtn = document.getElementById("analyzeAllBtn");
@@ -26,6 +27,7 @@ export function createBoard(getPosition, chooseMove, choosePromotion, { shared =
   let geometry, pieces;
   let coordinates = "overlay", showLegal = true, showLast = true;
   let choosing = false;
+  const promotion = createPromotionPicker(els.board, els.boardGrid, pieceImage);
   let drag, suppressClick = false;
 
   function display(value) { return flipped ? 8 - value : value; }
@@ -70,8 +72,9 @@ export function createBoard(getPosition, chooseMove, choosePromotion, { shared =
         if (mustPromote(moving, r)) chooseMove(move(true));
         else if (canPromote(moving, selected.r, r)) {
           choosing = true;
-          choosePromotion().then(choice => {
-            if (choice !== "cancel" && getPosition().sfen === p.sfen) chooseMove(move(choice === "yes"));
+          const target = squares[displayRow * 9 + displayCol];
+          promotion.pick(target, moving).then(choice => {
+            if (choice !== null && getPosition().sfen === p.sfen) chooseMove(move(choice));
           }).finally(() => { choosing = false; });
         } else chooseMove(move(false));
       }
@@ -109,7 +112,7 @@ export function createBoard(getPosition, chooseMove, choosePromotion, { shared =
       const elements = [];
       const lastTo = showLast && last?.row === row && last?.col === col;
       if (piece) elements.push(lastTo ? lastMovePiece(piece.piece, piece.owner) : pieceImage(piece.piece, piece.owner, true));
-      button.className = "sq";
+      button.classList.add("sq");
       button.classList.toggle("sel", selection?.r === row && selection?.c === col);
       button.classList.toggle("last-to", lastTo);
       if (showLast && last?.fromRow === row && last?.fromCol === col) elements.push(indicator("ind-from"));
@@ -147,7 +150,7 @@ export function createBoard(getPosition, chooseMove, choosePromotion, { shared =
           render();
         };
         button.onpointerdown = event => {
-          if (!button.disabled && event.button === 0) startDrag(event, { drop: type, targets: legalDrops(p.board, type, side) });
+          if (!button.disabled && event.button === 0) startDrag(event, { drop: type, targets: legalDrops(p.board, type, side) }, type, side);
         };
         hand.append(button);
       }
@@ -161,42 +164,91 @@ export function createBoard(getPosition, chooseMove, choosePromotion, { shared =
     drawOverlay(geometry, specs, p);
   }
 
-  function startDrag(event, selected) {
-    drag = { selected, x: event.clientX, y: event.clientY, pointer: event.pointerId };
+  function startDrag(event, selected, type, owner, source) {
+    drag = { selected, type, owner, source, x: event.clientX, y: event.clientY, pointer: event.pointerId };
   }
+  function squareAtPointer(event) {
+    return document.elementFromPoint(event.clientX, event.clientY)?.closest("#boardGrid .sq");
+  }
+  function clearDrag() {
+    drag?.source?.classList.remove("lifted");
+    drag?.target?.classList.remove("drop-target");
+    els.dragGhost.classList.remove("on");
+    drag = null;
+  }
+  window.addEventListener("pointermove", event => {
+    if (!drag || drag.pointer !== event.pointerId) return;
+    const { clientX: x, clientY: y } = event;
+    if (!drag.active) {
+      if (Math.hypot(x - drag.x, y - drag.y) < 6) return;
+      drag.active = true;
+      drag.source?.classList.add("lifted");
+      els.dragGhost.src = pieceImage(drag.type, drag.owner).src;
+      els.dragGhost.classList.add("on");
+    }
+    const size = els.boardGrid.getBoundingClientRect().width / 9;
+    els.dragGhost.style.width = els.dragGhost.style.height = `${size * 1.08}px`;
+    const rotation = upsideDown(drag.owner) ? " rotate(180deg)" : "";
+    els.dragGhost.style.transform = `translate(${x - size * .54}px, ${y - size * .62}px)${rotation}`;
+
+    const square = squareAtPointer(event);
+    const index = Number(square?.dataset.square);
+    const row = display(Math.floor(index / 9)), col = display(index % 9);
+    const target = drag.selected.targets.some(move => move.row === row && move.col === col) ? square : null;
+    if (drag.target === target) return;
+    drag.target?.classList.remove("drop-target");
+    target?.classList.add("drop-target");
+    drag.target = target;
+  });
   els.boardGrid.addEventListener("pointerdown", event => {
     const index = event.target.closest(".sq")?.dataset.square;
     if (index == null || event.button !== 0 || choosing) return;
     const r = display(Math.floor(Number(index) / 9)), c = display(Number(index) % 9);
     const p = getPosition(), piece = p.board[r][c];
-    if (piece?.owner === p.currentPlayer) startDrag(event, { r, c, targets: legalMovesFrom(p.board, r, c, piece) });
+    if (piece?.owner !== p.currentPlayer) return;
+    const source = squares[index].querySelector(".piece, .piece-wrap");
+    startDrag(event, { r, c, targets: legalMovesFrom(p.board, r, c, piece) }, piece.piece, piece.owner, source);
   });
   window.addEventListener("pointerup", event => {
     if (!drag || event.pointerId !== drag.pointer) return;
     const { x, y, selected } = drag;
-    drag = null;
+    clearDrag();
     if (Math.hypot(event.clientX - x, event.clientY - y) < 6) return;
-    const index = document.elementFromPoint(event.clientX, event.clientY)?.closest(".sq")?.dataset.square;
+    const index = squareAtPointer(event)?.dataset.square;
     if (index == null) return;
     selection = selected;
     suppressClick = true;
     setTimeout(() => { suppressClick = false; }, 0);
     tap(Math.floor(Number(index) / 9), Number(index) % 9);
   });
-  window.addEventListener("pointercancel", () => { drag = null; });
+  window.addEventListener("pointercancel", event => { if (event.pointerId === drag?.pointer) clearDrag(); });
   els.boardStage.addEventListener("click", event => {
     if (suppressClick) event.stopImmediatePropagation();
   }, true);
-  window.addEventListener("resize", layout.layout);
+  window.addEventListener("resize", () => { promotion.cancel(); clearDrag(); layout.layout(); });
 
   return {
-    update(move) { last = moveTarget(move); selection = null; drag = null; render(); },
+    update(move) {
+      promotion.cancel();
+      last = moveTarget(move);
+      selection = null;
+      clearDrag();
+      render();
+    },
     setOverlay(value) { specs = value; drawOverlay(geometry, specs, getPosition()); },
     captureImage(header) {
       return makeShareImage({ ...header, geometry, squares, hands, coordinates, background: els.boardBg, overlay: els.boardOverlay });
     },
-    flip() { flipped = !flipped; renderCoordinates(); render(); },
+    flip() {
+      promotion.cancel();
+      clearDrag();
+      flipped = !flipped;
+      renderCoordinates();
+      render();
+    },
     async theme(background, pieceSet, options) {
+      promotion.cancel();
+      clearDrag();
       const reloadBoard = els.boardBg.getAttribute("src") !== background.background;
       pieces = pieceSet.pieces;
       coordinates = options.coords;

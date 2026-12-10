@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/app.css?v=shared-analysis">
-  <script type="module" src="/wasm-ui/app-web.js?v=shared-analysis"></script>
+  <script type="module" src="/wasm-ui/app-web.js?v=promotion-picker"></script>
 </head>
 <body>
   <div id="app" class="app" hidden>
@@ -71,6 +71,7 @@
               <img class="board-bg" id="boardBg" alt="" draggable="false">
               <div class="board-grid" id="boardGrid"></div>
               <svg class="board-overlay" id="boardOverlay" preserveAspectRatio="none" aria-hidden="true"></svg>
+              <img id="dragGhost" class="drag-ghost" alt="" draggable="false">
             </div>
           </div>
 
@@ -200,9 +201,6 @@
     </main>
   </div>
 
-  <dialog class="wasm-dialog" id="promotion">
-    <h2>駒を成りますか？</h2><form method="dialog"><button value="cancel">取り消し</button><button value="no">不成</button><button class="primary" value="yes">成る</button></form>
-  </dialog>
   <dialog class="wasm-dialog" id="titleDialog">
     <h2>棋譜名を変更</h2>
     <form method="dialog"><input id="title" class="field" aria-label="棋譜名" maxlength="200" required><button value="cancel" formnovalidate>キャンセル</button><button value="apply" class="primary">変更</button></form>

@@ -1,6 +1,7 @@
+import { analysisArrows } from "./analysis-arrows.js";
 import { renderEvaluation, scoreText, senteScore, verdict } from "./analysis-display.js";
 import { openStore } from "./browser-store.js";
-import { createBoard } from "./board.js?v=share-replay";
+import { createBoard } from "./board.js?v=promotion-picker";
 import { UsiEngine, MODEL, MODEL_BYTES, downloadModel } from "./engine.js?v=model-download";
 import { appendMove, currentLine, exportGame, newGame, positionCommand } from "./game.js";
 import { kifMove, moveTarget } from "./shogi.js";
@@ -113,13 +114,6 @@ function prepared() {
   $("saveBtn").disabled = Boolean(recordSave);
 }
 
-function choosePromotion() {
-  const dialog = $("promotion");
-  dialog.returnValue = "cancel";
-  dialog.showModal();
-  return new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue), { once: true }));
-}
-
 function play(move) {
   if (batch || !sessionActive()) return;
   try { appendMove(game, move); } catch (error) { toast(error.message); return; }
@@ -216,32 +210,6 @@ function icon(name) {
   return svg;
 }
 
-function overlaySpecs(lines) {
-  const current = node();
-  const nextId = game.preferred[game.current] ?? current.children[0];
-  const specs = options.showNext ? current.children.map(id => {
-    const next = id === nextId;
-    return [game.nodes[id].move, next ? "next" : "branch", next ? 1 : .7, options.showLabels ? (next ? "指し手" : "分岐") : "", null, false];
-  }) : [];
-  const next = specs.find(spec => spec[1] === "next");
-  const seen = new Set();
-  if (options.showCandidates) lines.forEach((line, index) => {
-    const move = line.pv[0];
-    if (!move || seen.has(move)) return;
-    seen.add(move);
-    const duplicate = next?.[0] === move;
-    const text = scoreText(line, current.sfen);
-    const score = { text, cls: /^[-△]/.test(text) ? "minus" : "plus", promo: move.endsWith("+") ? "成" : "" };
-    if (duplicate) {
-      next[3] = "";
-      next[5] = true;
-    }
-    specs.push([move, index === 0 ? "best" : "best sub", index === 0 || duplicate ? 1 : .6,
-      options.showLabels ? (duplicate ? `指・候${seen.size}` : index === 0 ? "候補手" : `候補${seen.size}`) : "", score, duplicate]);
-  });
-  return specs;
-}
-
 function renderAnalysis() {
   const lines = linesFor(game.current);
   renderEvaluation({
@@ -250,7 +218,15 @@ function renderAnalysis() {
     status: batch ? "全解析中…" : enabled ? "思考中…" : engine ? "解析停止中" : "エンジン未設定",
     empty: enabled ? "読み筋を計算中…" : engine ? "解析をONにすると候補手と読み筋を表示します" : "解析エンジンを準備してください",
   });
-  board.setOverlay(overlaySpecs(lines));
+  const current = node();
+  const preferred = game.preferred[game.current] ?? current.children[0];
+  board.setOverlay(analysisArrows({
+    sfen: current.sfen,
+    nextMoves: options.showNext ? current.children.map(id => game.nodes[id].move) : [],
+    preferred: game.nodes[preferred]?.move,
+    candidates: options.showCandidates ? lines : [],
+    showLabels: options.showLabels,
+  }));
   graph.render();
 }
 
@@ -1005,7 +981,7 @@ async function main() {
   flipped = restored?.flipped ?? false;
   $("multipvSel").value = preferences.engine?.multipv ?? restored?.multipv ?? 1;
   batchSeconds = preferences.engine?.batchSeconds ?? DEFAULT_BATCH_SECONDS;
-  board = createBoard(position, play, choosePromotion);
+  board = createBoard(position, play);
   if (flipped) board.flip();
   wire();
   await displaySettings(board, preferences.display, value => { options = value; render(); },

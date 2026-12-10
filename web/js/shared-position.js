@@ -1,4 +1,5 @@
-import { createBoard } from "./board.js?v=shared-view-controls";
+import { analysisArrows } from "./analysis-arrows.js";
+import { createBoard } from "./board.js?v=promotion-picker";
 import { fmtNum, scoreText, senteScore, verdict } from "./analysis-display.js?v=shared-view-controls";
 import { appendMove, exportGame, newGame } from "./game.js";
 import { createDialogs } from "./dialogs.js";
@@ -73,12 +74,7 @@ async function start() {
   game.current = line[ply];
   const node = () => game.nodes[game.current];
   const position = () => parseSfen(node().sfen);
-  const board = createBoard(position, play, () => {
-    const dialog = $("sharedPromotion");
-    dialog.returnValue = "cancel";
-    dialog.showModal();
-    return new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue), { once: true }));
-  }, { shared: true });
+  const board = createBoard(position, play, { shared: true });
   function play(move) {
     try {
       appendMove(game, move);
@@ -156,19 +152,14 @@ async function start() {
     board.update(atShared ? shared.lastMove : node().move);
     const next = line[ply + 1];
     const lines = linesFor(game.current);
-    const specs = [];
-    if (toggle.checked) lines.forEach((entry, index) => {
-      const [move] = entry.pv;
-      if (!move) return;
-      const text = scoreText(entry, node().sfen);
-      specs.push([move, index ? "best sub" : "best", index ? .6 : 1,
-        options.showLabels ? (index ? `候補${index + 1}` : "候補手") : "",
-        { text, cls: senteScore(entry, node().sfen) < 0 ? "minus" : "plus", promo: move.endsWith("+") ? "成" : "" }]);
-    });
-    if (toggle.checked && options.showNext && next && !specs.some(spec => spec[0] === game.nodes[next].move)) {
-      specs.push([game.nodes[next].move, "next", 1, options.showLabels ? "指し手" : ""]);
-    }
-    board.setOverlay(specs);
+    const nextMove = next && game.nodes[next].move;
+    board.setOverlay(analysisArrows({
+      sfen: node().sfen,
+      nextMoves: toggle.checked && options.showNext && nextMove ? [nextMove] : [],
+      preferred: nextMove,
+      candidates: toggle.checked ? lines : [],
+      showLabels: options.showLabels,
+    }));
     const [best] = lines;
     const snapshot = atShared && !best ? shared.evaluation : "";
     const summary = $("sharedBest");
@@ -232,7 +223,7 @@ async function start() {
   document.querySelector(".navbar").inert = false;
   toggle.disabled = false;
   document.addEventListener("keydown", event => {
-    if ($("sharedPromotion").open || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (document.body.classList.contains("kifu-open")) {
       if (event.key === "Escape") setDrawer(false);
       return;
@@ -246,9 +237,10 @@ async function start() {
     }
     if (event.target.matches("input,button,select,textarea")) return;
     const controls = { Home: "btnStart", End: "btnEnd", ArrowLeft: "btnPrev", ArrowRight: "btnNext", f: "flipBtn" };
-    if (!Object.hasOwn(controls, event.key)) return;
+    const key = event.key === "F" ? "f" : event.key;
+    if (!Object.hasOwn(controls, key)) return;
     event.preventDefault();
-    $(controls[event.key]).click();
+    $(controls[key]).click();
   });
 }
 start().catch(() => {

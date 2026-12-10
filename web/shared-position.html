@@ -7,7 +7,7 @@
   <!-- SHARE_META -->
   <link rel="icon" href="/icons/favicon-32.webp">
   <link rel="stylesheet" href="/app.css?v=shared-view-controls">
-  <script type="module" src="/wasm-ui/shared-position.js?v=shared-best-always"></script>
+  <script type="module" src="/wasm-ui/shared-position.js?v=promotion-picker"></script>
 </head>
 <body class="shared-position">
   <!-- SHARE_DATA -->
@@ -65,9 +65,5 @@
     <!-- DISPLAY_SETTINGS -->
   </div>
   <div id="toast" class="toast-host" role="status" hidden></div>
-  <dialog class="wasm-dialog" id="sharedPromotion" aria-labelledby="sharedPromotionTitle">
-    <h2 id="sharedPromotionTitle">駒を成りますか？</h2>
-    <form method="dialog"><button value="cancel">取り消し</button><button value="no">不成</button><button class="primary" value="yes">成る</button></form>
-  </dialog>
 </body>
 </html>
