@@ -12,8 +12,8 @@
   <meta name="apple-mobile-web-app-title" content="ShogiAnalyzer Wasm">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="stylesheet" href="/app.css?v=share-card">
-  <script type="module" src="/wasm-ui/app-web.js?v=kifu-import"></script>
+  <link rel="stylesheet" href="/app.css?v=share-actions">
+  <script type="module" src="/wasm-ui/app-web.js?v=share-actions"></script>
 </head>
 <body>
   <div id="app" class="app" hidden>
@@ -284,19 +284,24 @@
       <header class="dialog-head"><h3 id="dlgShareTitle">局面を共有</h3><button class="icon-btn" type="button" data-close aria-label="閉じる"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-close"/></svg></button></header>
       <div class="dialog-body">
         <div class="share-preview"><img id="shareImg" alt="投稿する局面の画像" hidden><span id="shareStatus" class="muted"></span></div>
-        <textarea id="shareText" class="field" rows="2" aria-label="投稿する文"></textarea>
+        <textarea id="shareText" class="field" rows="1" aria-label="投稿する文"></textarea>
         <label class="check share-link-option" id="shareLinkOption" hidden>
-          <input type="checkbox" id="shareWithLink" checked> 投稿に棋譜の公開リンクを付ける
+          <input type="checkbox" id="shareWithLink" checked> 棋譜の公開リンクを付ける
         </label>
         <p id="shareNote" class="share-note" role="status" hidden></p>
+        <input id="shareLinkResult" class="field" type="url" readonly aria-label="公開リンク" hidden>
       </div>
       <footer class="dialog-foot share-foot">
-        <button class="btn" type="button" id="shareLink" hidden>リンクをコピー</button>
-        <button class="btn" type="button" id="shareSave">画像を保存</button>
-        <button class="btn" type="button" id="shareCopy" hidden>画像をコピー</button>
-        <button class="btn" type="button" id="shareNative" hidden>共有…</button>
-        <button class="btn primary" type="button" id="shareX">X に投稿</button>
-        <button class="btn primary" type="button" id="shareBsky">Bluesky に投稿</button>
+        <div class="share-posts">
+          <button class="btn primary" type="button" id="shareX">X に投稿</button>
+          <button class="btn primary" type="button" id="shareBsky">Bluesky に投稿</button>
+        </div>
+        <div class="share-tools">
+          <button class="btn" type="button" id="shareLink" aria-label="リンクをコピー" title="リンクをコピー" hidden><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg?v=share-actions#i-link"/></svg><span>リンク</span></button>
+          <button class="btn" type="button" id="shareCopy" aria-label="画像をコピー" title="画像をコピー" hidden><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-copy"/></svg><span>画像コピー</span></button>
+          <button class="btn" type="button" id="shareSave" aria-label="画像を保存" title="画像を保存"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-import"/></svg><span>画像保存</span></button>
+          <button class="btn" type="button" id="shareNative" aria-label="端末の共有メニューを開く" title="端末の共有メニューを開く" hidden><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-system-share"/></svg><span>端末共有</span></button>
+        </div>
       </footer>
     </div>
 

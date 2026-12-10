@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13.9l4-3.8M8.8 15.3l-1 1a3 3 0 0 1-4.2-4.2l4.1-4.1a3 3 0 0 1 4.2 0M15.2 8.7l1-1a3 3 0 0 1 4.2 4.2l-4.1 4.1a3 3 0 0 1-4.2 0"/></symbol>
     <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 9.5V20h5v-6h4v6h5V9.5"/></symbol>
     <symbol id="i-first" viewBox="0 0 24 24"><path d="M6 5v14M18 6l-8 6 8 6z"/></symbol>
     <symbol id="i-prev" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>

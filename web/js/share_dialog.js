@@ -27,7 +27,8 @@ export function wireShareDialog({ els, getPayload, renderImage, publish, showDia
     if (!payload) return;
     const id = ++sequence;
     prepared = null;
-    els.shareImg.hidden = els.shareNote.hidden = els.shareLinkOption.hidden = true;
+    els.shareImg.hidden = els.shareNote.hidden = els.shareLinkOption.hidden = els.shareLinkResult.hidden = true;
+    els.shareLinkResult.value = "";
     els.shareStatus.hidden = false;
     els.shareStatus.textContent = "画像を作成しています…";
     els.shareText.value = [payload.title, payload.evaluation].filter(Boolean).join("　");
@@ -56,10 +57,13 @@ export function wireShareDialog({ els, getPayload, renderImage, publish, showDia
   }
 
   function describe() {
+    els.shareNote.textContent = "リンクを知っている人が棋譜全体を再生できます。";
+    els.shareNote.hidden = !els.shareWithLink.checked;
+  }
+
+  function showNote(message) {
+    els.shareNote.textContent = message;
     els.shareNote.hidden = false;
-    els.shareNote.textContent = els.shareWithLink.checked
-      ? "リンクを知っている人は、表示中の棋譜を最初から最後まで再生できます。棋譜名・コメント・別の分岐は公開されません。古いリンクは削除される場合があります。"
-      : "投稿画面で画像を貼り付けるか、保存した画像を添付してください。";
   }
 
   function name() {
@@ -101,8 +105,9 @@ export function wireShareDialog({ els, getPayload, renderImage, publish, showDia
     if (!share) return;
     const text = els.shareText.value.trim();
     if (!els.shareWithLink.checked) {
+      const copying = copyImage(share);
       window.open(intent(site, text), "_blank", "noopener");
-      const copied = await copyImage(share);
+      const copied = await copying;
       if (!copied) saveImage(share);
       toast(copied ? "画像をコピーしました。投稿画面に貼り付けてください。" : "画像を保存しました。投稿画面で添付してください。");
       return;
@@ -110,21 +115,22 @@ export function wireShareDialog({ els, getPayload, renderImage, publish, showDia
 
     // Reserve the window while the user gesture is active, then navigate after publishing.
     const tab = window.open("about:blank", "_blank");
-    if (!tab) { els.shareNote.textContent = "投稿画面を開けませんでした。「リンクをコピー」も使えます。"; return; }
+    if (!tab) { showNote("投稿画面を開けませんでした。リンクをコピーできます。"); return; }
     tab.opener = null;
-    els.shareNote.textContent = "公開リンクを作成しています…";
+    showNote("公開リンクを作成しています…");
     try {
       tab.location.replace(intent(site, text, await publicUrl(share)));
       if (share === prepared) describe();
     } catch {
       tab.close();
-      if (share === prepared) els.shareNote.textContent = "公開リンクを作成できませんでした。もう一度お試しください。";
+      if (share === prepared) showNote("公開リンクを作成できませんでした。");
     }
   }
 
   els.shareBtn.onclick = openShare;
   els.shareWithLink.onchange = () => {
     els.shareLink.disabled = !els.shareWithLink.checked;
+    els.shareLinkResult.hidden = true;
     describe();
   };
   els.shareSave.onclick = () => { if (prepared) saveImage(prepared); };
@@ -138,23 +144,25 @@ export function wireShareDialog({ els, getPayload, renderImage, publish, showDia
     const url = publicUrl(share);
     try {
       if (typeof ClipboardItem !== "undefined") {
-        await navigator.clipboard.write([new ClipboardItem({ "text/plain": url.then(text => new Blob([text], { type: "text/plain" })) })]);
+        const data = url.then(text => new Blob([text], { type: "text/plain" }));
+        // Browsers may reject the clipboard write before reading the promised payload.
+        data.catch(() => {});
+        await navigator.clipboard.write([new ClipboardItem({ "text/plain": data })]);
       } else await navigator.clipboard.writeText(await url);
       toast("公開リンクをコピーしました。");
     } catch {
       try {
         const link = await url;
         if (share === prepared) {
-          const input = document.createElement("input");
-          input.className = "field";
-          input.readOnly = true;
-          input.setAttribute("aria-label", "公開リンク");
+          const input = els.shareLinkResult;
           input.value = link;
-          els.shareNote.replaceChildren(input);
+          showNote("公開リンクを選択してコピーできます。");
+          input.hidden = false;
+          input.focus();
           input.select();
         }
       } catch {
-        if (share === prepared) els.shareNote.textContent = "公開リンクを作成できませんでした。";
+        if (share === prepared) showNote("公開リンクを作成できませんでした。");
       }
     }
   };

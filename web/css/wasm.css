@@ -150,12 +150,29 @@
 .license-dialog .information-content li + li { margin-top: 5px; }
 .license-dialog .legal-date { margin-bottom: 8px; color: var(--muted); font-size: 12px; }
 
+#dlgShare .dialog-body { gap: 10px; }
 #dlgShare .share-preview { flex: none; min-height: 0; }
+#dlgShare .share-preview img { max-height: 43dvh; object-fit: contain; }
 #dlgShare .share-preview:has(#shareImg[hidden]) { min-height: 160px; }
+#dlgShare textarea { flex: none; resize: vertical; min-height: 42px; }
 #dlgShare .share-link-option { margin: 0; }
-#dlgShare .share-foot { gap: 6px; }
-#dlgShare .share-foot .btn { padding-inline: 10px; }
-#dlgShare .share-note { margin: 0; }
+#dlgShare .share-note { margin: -4px 0 0; font-size: 12px; line-height: 1.45; }
+#shareLinkResult { width: 100%; flex: none; }
+#dlgShare .share-foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 10px; }
+.share-posts, .share-tools { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+#dlgShare .share-foot .btn { justify-content: center; margin: 0; white-space: nowrap; }
+#dlgShare .share-posts .btn { min-height: 42px; padding-inline: 6px; }
+#dlgShare .share-tools .btn {
+  display: grid; grid-template-columns: auto auto; align-items: center; gap: 5px;
+  min-height: 40px; padding: 4px; font-size: 11px;
+}
+#dlgShare .share-tools .ico { width: 15px; height: 15px; }
+@media (max-width: 480px) {
+  #dlgShare .dialog-head { padding: 12px 14px 6px; }
+  #dlgShare .dialog-body { padding: 8px 14px 10px; }
+  #dlgShare .share-foot { padding: 8px 14px 12px; }
+  #dlgShare .share-tools .btn { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 2px; min-height: 44px; }
+}
 
 body.shared-position { overflow: auto; }
 .shared-position .app { grid-template-rows: var(--topbar-h) minmax(0, 1fr) auto; }

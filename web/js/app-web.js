@@ -10,7 +10,7 @@ import { displaySettings } from "./display-settings.js?v=account-preferences";
 import { copyKifu } from "./kifu-copy.js";
 import { wireKifuImport } from "./kifu-import.js";
 import { createDialogs } from "./dialogs.js";
-import { wireShareDialog } from "./share_dialog.js?v=share-card";
+import { wireShareDialog } from "./share_dialog.js?v=share-actions";
 import { HANDICAPS } from "./handicaps.js";
 import { createEvalGraph } from "./eval-graph.js?v=batch-lock";
 import { setupInstallSuggestion } from "./install-suggestion.js?v=pc-prompt";
@@ -819,7 +819,7 @@ function wire() {
   };
   wireShareDialog({
     els: Object.fromEntries(["shareBtn", "dlgShare", "shareImg", "shareStatus", "shareText", "shareNative", "shareCopy",
-      "shareNote", "shareSave", "shareX", "shareBsky", "shareLink", "shareLinkOption", "shareWithLink"].map(id => [id, $(id)])),
+      "shareNote", "shareSave", "shareX", "shareBsky", "shareLink", "shareLinkOption", "shareWithLink", "shareLinkResult"].map(id => [id, $(id)])),
     getPayload: () => {
       if (!sessionActive()) return null;
       const { id, sfen, move } = node();
