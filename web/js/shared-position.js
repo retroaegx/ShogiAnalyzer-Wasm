@@ -172,7 +172,7 @@ async function start() {
     const [best] = lines;
     const snapshot = atShared && !best ? shared.evaluation : "";
     const summary = $("sharedBest");
-    const hideSummary = !toggle.checked || (!best && !snapshot);
+    const hideSummary = !best && !(toggle.checked && snapshot);
     const needsLayout = summary.hidden !== hideSummary || !$("sharedStatus").hidden;
     summary.hidden = hideSummary;
     summary.toggleAttribute("data-snapshot", Boolean(snapshot));
