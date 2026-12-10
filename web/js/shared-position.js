@@ -229,6 +229,8 @@ async function start() {
   wirePositionNavigation({ start: () => seekRecorded(0), previous: () => seek(ply - 1), next: () => seek(ply + 1),
     end: () => seek(line.length - 1), seek, flip });
   $("sharedReset").onclick = () => seekRecorded(sharedPly);
+  document.querySelector(".navbar").inert = false;
+  toggle.disabled = false;
   document.addEventListener("keydown", event => {
     if ($("sharedPromotion").open || event.altKey || event.ctrlKey || event.metaKey) return;
     if (document.body.classList.contains("kifu-open")) {

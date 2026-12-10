@@ -7,7 +7,7 @@
   <!-- SHARE_META -->
   <link rel="icon" href="/icons/favicon-32.webp">
   <link rel="stylesheet" href="/app.css?v=shared-view-controls">
-  <script type="module" src="/wasm-ui/shared-position.js?v=shared-view-controls"></script>
+  <script type="module" src="/wasm-ui/shared-position.js?v=shared-view-controls-2"></script>
 </head>
 <body class="shared-position">
   <!-- SHARE_DATA -->
@@ -26,7 +26,7 @@
     <main class="main shared-main">
       <section class="board-area" id="boardArea" aria-label="共有局面の将棋盤">
         <!-- BOARD_STAGE -->
-        <div class="navbar" aria-label="局面移動">
+        <div class="navbar" aria-label="局面移動" inert>
           <!-- PLY_NAV -->
           <div class="mini-eval" id="sharedBest" hidden>
             <span class="mini-score" id="sharedScore"></span>
@@ -52,7 +52,7 @@
     </main>
     <footer class="shared-footer">
         <label class="check shared-analysis-toggle" id="sharedAnalysisToggle" hidden>
-          <input id="sharedShowAnalysis" type="checkbox" autocomplete="off">評価値・矢印表示
+          <input id="sharedShowAnalysis" type="checkbox" autocomplete="off" disabled>評価値・矢印表示
         </label>
       <a class="tb-btn shared-home" href="/">
         <svg aria-hidden="true" class="ico"><use href="/icons/ui.svg?v=share-home#i-home"/></svg>サービストップへ
