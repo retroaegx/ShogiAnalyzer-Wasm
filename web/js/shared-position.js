@@ -1,10 +1,10 @@
-import { createBoard } from "./board.js?v=shared-fit";
-import { renderEvaluation, scoreText, senteScore } from "./analysis-display.js";
+import { createBoard } from "./board.js?v=shared-drawer";
+import { scoreText, senteScore } from "./analysis-display.js";
 import { appendMove, exportGame, newGame } from "./game.js";
 import { createDialogs } from "./dialogs.js";
 import { displaySettings } from "./display-settings.js?v=account-preferences";
 import { copyKifu } from "./kifu-copy.js";
-import { renderPositionNavigation, wirePositionNavigation } from "./position-navigation.js";
+import { renderPositionNavigation, wireKifuDrawer, wirePositionNavigation } from "./position-navigation.js?v=shared-drawer";
 import { kifMove, moveTarget } from "./shogi.js";
 import { parseSfen } from "./vendor/sfen.js";
 
@@ -33,13 +33,11 @@ async function start() {
   const { game, recorded, ply: sharedPly, hasReplay } = loadReplay(shared);
   const evals = hasReplay ? shared.replay.evals || {} : {};
   const hasAnalysis = Object.values(evals).some(lines => lines.length);
-  const maxCandidates = Object.values(evals).reduce((max, lines) => Math.max(max, lines.length), 0);
   const recordedPly = new Map(recorded.map((id, index) => [id, index]));
   const linesFor = id => evals[recordedPly.get(id)] || [];
-  document.body.toggleAttribute("data-has-analysis", hasAnalysis);
-  $("sharedAnalysis").hidden = !hasAnalysis;
-  $("sharedAnalysis").style.setProperty("--shared-pv-rows", Math.ceil(maxCandidates / 2));
-  $("sharedAnalysis").style.setProperty("--shared-pv-rows-short", Math.ceil(maxCandidates / 3));
+  $("kifuDrawerBtn").hidden = !hasReplay;
+  $("kifuDrawerBtn").setAttribute("aria-controls", "kifuCard");
+  const setDrawer = wireKifuDrawer({ modal: true });
   const kifu = hasReplay ? exportGame(game) : "";
   const copy = $("kifuCopyBtn");
   copy.hidden = !hasReplay;
@@ -52,7 +50,6 @@ async function start() {
     toastTimer = setTimeout(() => { toast.hidden = true; }, 4300);
   });
   if (!hasReplay) {
-    document.body.setAttribute("data-replay-missing", "");
     $("sharedReplayNotice").hidden = false;
     $("sharedReplayNotice").textContent = shared.replay
       ? "棋譜を読み込めませんでした。駒を動かしてこの局面を検討できます。"
@@ -61,6 +58,7 @@ async function start() {
   let line = recorded;
   let ply = sharedPly;
   let options = {};
+  let activeRow;
   game.current = line[ply];
   const node = () => game.nodes[game.current];
   const position = () => parseSfen(node().sfen);
@@ -78,7 +76,6 @@ async function start() {
       render();
     } catch (error) {
       $("sharedStatus").textContent = error.message;
-      $("sharedStatus").setAttribute("data-error", "");
       board.layout();
     }
   }
@@ -91,6 +88,36 @@ async function start() {
   }
   if (shared.flipped) flip();
 
+  const moves = document.createDocumentFragment();
+  const rows = recorded.map((id, index) => {
+    const row = document.createElement("li");
+    row.className = index ? "mv" : "mv root";
+    const button = document.createElement("button");
+    button.className = "mv-go";
+    button.type = "button";
+    const number = document.createElement("span");
+    number.className = "mv-no";
+    number.textContent = index || "";
+    const label = document.createElement("span");
+    label.className = "mv-text";
+    label.textContent = moveLabel(game.nodes[id]);
+    button.append(number, label);
+    button.onclick = () => { seekRecorded(index); setDrawer(false); };
+    row.append(button);
+    moves.append(row);
+    return row;
+  });
+  $("moveList").append(moves);
+  $("kifuSub").textContent = `${recorded.length - 1}手`;
+  function moveLabel(item) {
+    const parent = game.nodes[item.parent];
+    return parent ? kifMove(parent.sfen, item.move, moveTarget(parent.move)) : "開始局面";
+  }
+
+  $("kifuDrawerBtn").addEventListener("click", () => {
+    if (!$("kifuCard").hidden) activeRow?.scrollIntoView({ block: "nearest", container: "nearest" });
+  });
+
   function render() {
     const atShared = game.current === recorded[sharedPly];
     const currentPlayer = position().currentPlayer;
@@ -98,36 +125,33 @@ async function start() {
     const next = line[ply + 1];
     const lines = linesFor(game.current);
     const specs = options.showNext && next ? [[game.nodes[next].move, "next", 1, options.showLabels ? "指し手" : ""]] : [];
-    if (hasAnalysis) {
-      renderEvaluation({ lines, sfen: node().sfen, previousTo: moveTarget(node().move),
-        status: "保存された解析なし", empty: "この局面の解析結果はありません。", play });
-      if (options.showCandidates) lines.forEach((entry, index) => {
-        const [move] = entry.pv;
-        if (!move || specs.some(spec => spec[0] === move)) return;
-        const text = scoreText(entry, node().sfen);
-        specs.push([move, index ? "best sub" : "best", index ? .6 : 1,
-          options.showLabels ? (index ? `候補${index + 1}` : "候補手") : "",
-          { text, cls: senteScore(entry, node().sfen) < 0 ? "minus" : "plus", promo: move.endsWith("+") ? "成" : "" }]);
-      });
-    }
+    if (options.showCandidates) lines.forEach((entry, index) => {
+      const [move] = entry.pv;
+      if (!move || specs.some(spec => spec[0] === move)) return;
+      const text = scoreText(entry, node().sfen);
+      specs.push([move, index ? "best sub" : "best", index ? .6 : 1,
+        options.showLabels ? (index ? `候補${index + 1}` : "候補手") : "",
+        { text, cls: senteScore(entry, node().sfen) < 0 ? "minus" : "plus", promo: move.endsWith("+") ? "成" : "" }]);
+    });
     board.setOverlay(specs);
     renderPositionNavigation(ply, line.length - 1, currentPlayer);
     document.querySelector(".ply-display").hidden = !hasReplay && line.length === 1;
     const onRecord = game.current === recorded[ply];
-    const parent = game.nodes[node().parent];
     $("sharedTitle").textContent = atShared ? shared.title || "共有局面" :
-      onRecord ? (ply ? `${ply}手目 ${kifMove(parent.sfen, node().move, moveTarget(parent.move))}` : "開始局面") : "検討中の局面";
+      onRecord ? (ply ? `${ply}手目 ${moveLabel(node())}` : "開始局面") : "検討中の局面";
     $("sharedReset").disabled = atShared && line === recorded;
     $("btnStart").disabled = !ply && line === recorded;
     $("btnPrev").disabled = !ply;
     $("btnEnd").disabled = $("btnNext").disabled = ply === line.length - 1;
     $("plySlider").disabled = line.length === 1;
     const turn = `${currentPlayer === "sente" ? "先手" : "後手"}の手番`;
-    if ($("sharedStatus").hasAttribute("data-error")) {
-      $("sharedStatus").removeAttribute("data-error");
-      board.layout();
-    }
-    $("sharedStatus").textContent = !lines.length && atShared && shared.evaluation ? `${turn}　${shared.evaluation}` : turn;
+    const evaluation = atShared && !lines.length ? shared.evaluation : "";
+    $("sharedStatus").textContent = evaluation ? `${turn}　${evaluation}` : turn;
+    activeRow?.classList.remove("cur");
+    activeRow?.firstElementChild.removeAttribute("aria-current");
+    activeRow = onRecord ? rows[ply] : null;
+    activeRow?.classList.add("cur");
+    activeRow?.firstElementChild.setAttribute("aria-current", "step");
   }
 
   function seek(index) {
@@ -146,9 +170,6 @@ async function start() {
   $("optBestMove").closest("label").hidden = !hasAnalysis;
   await displaySettings(board, { showNext: false, ...shared.theme }, current => { options = current; render(); }, () => {});
   board.layout();
-  new ResizeObserver(() => {
-    if (window.matchMedia("(max-width: 900px)").matches) board.layout();
-  }).observe(document.querySelector(".shared-main .side"));
   $("settingsBtn").disabled = false;
   $("settingsBtn").onclick = () => dialogs.showDialog($("dlgSettings"));
   wirePositionNavigation({ start: () => seekRecorded(0), previous: () => seek(ply - 1), next: () => seek(ply + 1),
@@ -156,6 +177,10 @@ async function start() {
   $("sharedReset").onclick = () => seekRecorded(sharedPly);
   document.addEventListener("keydown", event => {
     if ($("sharedPromotion").open || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (document.body.classList.contains("kifu-open")) {
+      if (event.key === "Escape") setDrawer(false);
+      return;
+    }
     if (dialogs.isDialogOpen()) {
       if (event.key === "Escape") {
         dialogs.closeDialog(null);
@@ -172,5 +197,4 @@ async function start() {
 }
 start().catch(() => {
   $("sharedStatus").textContent = "共有局面を読み込めませんでした。";
-  $("sharedStatus").setAttribute("data-error", "");
 });

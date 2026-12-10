@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#05150f">
   <!-- SHARE_META -->
   <link rel="icon" href="/icons/favicon-32.webp">
-  <link rel="stylesheet" href="/app.css?v=shared-fit">
-  <script type="module" src="/wasm-ui/shared-position.js?v=shared-fit"></script>
+  <link rel="stylesheet" href="/app.css?v=shared-drawer">
+  <script type="module" src="/wasm-ui/shared-position.js?v=shared-drawer"></script>
 </head>
 <body class="shared-position">
   <!-- SHARE_DATA -->
@@ -33,20 +33,23 @@
         <p class="shared-status" id="sharedReplayNotice" hidden></p>
         <noscript><p>棋譜を再生するにはJavaScriptを有効にしてください。</p></noscript>
       </section>
-      <aside class="side" aria-label="解析結果と共有棋譜">
-        <section class="card analysis-card" id="sharedAnalysis" hidden>
-          <header class="card-head"><h2>解析結果</h2></header>
-          <!-- EVAL_SUMMARY -->
-        </section>
-      </aside>
     </main>
     <footer class="shared-footer">
-      <!-- KIFU_COPY -->
       <a class="tb-btn shared-home" href="/">
         <svg aria-hidden="true" class="ico"><use href="/icons/ui.svg?v=share-home#i-home"/></svg>サービストップへ
       </a>
     </footer>
   </div>
+  <button id="kifuBackdrop" class="drawer-backdrop" type="button" aria-label="棋譜を閉じる" tabindex="-1" hidden></button>
+  <section class="card kifu-card" id="kifuCard" role="dialog" aria-modal="true" aria-label="棋譜" hidden>
+    <header class="card-head">
+      <h2>棋譜</h2>
+      <!-- KIFU_COPY -->
+      <span class="card-sub" id="kifuSub"></span>
+      <button id="kifuDrawerClose" class="icon-btn drawer-close" type="button" aria-label="棋譜を閉じる"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-close"/></svg></button>
+    </header>
+    <ol class="move-list" id="moveList"></ol>
+  </section>
   <div id="dialogHost" class="dialog-host" hidden>
     <div class="dialog-backdrop" data-close></div>
     <!-- DISPLAY_SETTINGS -->

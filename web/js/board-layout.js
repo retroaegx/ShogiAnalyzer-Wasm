@@ -92,10 +92,9 @@ export function createBoardLayout(els, onLayout, { shared = false } = {}) {
     if (shared && mobile) {
       const area = els.boardArea;
       const main = area.parentElement;
-      const side = main.querySelector(".side");
       const uiHeight = [...area.children].reduce((height, item) => item === els.boardStage ? height : height + item.offsetHeight, 0);
       const coord = coordsOutside ? coordMax : 0;
-      const available = main.clientHeight - side.offsetHeight - uiHeight - coord - 6;
+      const available = main.clientHeight - uiHeight - coord - 6;
       if (main.clientHeight < 470) phoneStandK = 0.68;
       bs = Math.min(area.clientWidth - coord, available / (g.natH / g.natW + 2 * cellPerBs * phoneStandK));
     } else if (shared) {

@@ -17,16 +17,26 @@ export function wirePositionNavigation({ start, previous, next, end, seek, flip 
   document.getElementById("flipBtn").onclick = flip;
 }
 
-export function wireKifuDrawer() {
+export function wireKifuDrawer({ modal = false } = {}) {
   const toggle = document.getElementById("kifuDrawerBtn");
   const backdrop = document.getElementById("kifuBackdrop");
+  const panel = document.getElementById("kifuCard");
+  const close = document.getElementById("kifuDrawerClose");
+  const app = modal ? document.querySelector(".app") : null;
   const setOpen = open => {
+    const wasOpen = document.body.classList.contains("kifu-open");
     document.body.classList.toggle("kifu-open", open);
     backdrop.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
+    if (app) {
+      panel.hidden = !open;
+      app.inert = open;
+      if (open) close.focus();
+      else if (wasOpen) toggle.focus();
+    }
   };
   toggle.onclick = () => setOpen(!document.body.classList.contains("kifu-open"));
-  document.getElementById("kifuDrawerClose").onclick = backdrop.onclick = () => setOpen(false);
+  close.onclick = backdrop.onclick = () => setOpen(false);
   setOpen(false);
   return setOpen;
 }
