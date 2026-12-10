@@ -1,6 +1,6 @@
 import { HAND_ORDER, PIECE_JA, canPromote, legalDrops, legalMovesFrom, moveTarget, mustPromote } from "./shogi.js";
 import { buildUsiDrop, buildUsiMove } from "./vendor/usi.js";
-import { createBoardLayout } from "./board-layout.js?v=shared-drawer";
+import { createBoardLayout } from "./board-layout.js?v=shared-view-controls";
 import { createBoardOverlay } from "./board-overlay.js";
 import { makeShareImage } from "./share-image.js";
 

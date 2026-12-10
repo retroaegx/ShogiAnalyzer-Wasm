@@ -1,10 +1,11 @@
-import { createBoard } from "./board.js?v=shared-drawer";
-import { scoreText, senteScore } from "./analysis-display.js";
+import { createBoard } from "./board.js?v=shared-view-controls";
+import { fmtNum, scoreText, senteScore, verdict } from "./analysis-display.js?v=shared-view-controls";
 import { appendMove, exportGame, newGame } from "./game.js";
 import { createDialogs } from "./dialogs.js";
+import { createEvalGraph } from "./eval-graph.js?v=batch-lock";
 import { displaySettings } from "./display-settings.js?v=account-preferences";
 import { copyKifu } from "./kifu-copy.js";
-import { renderPositionNavigation, wireKifuDrawer, wirePositionNavigation } from "./position-navigation.js?v=shared-drawer";
+import { renderPositionNavigation, wireKifuDrawer, wirePositionNavigation } from "./position-navigation.js?v=shared-view-controls";
 import { kifMove, moveTarget } from "./shogi.js";
 import { parseSfen } from "./vendor/sfen.js";
 
@@ -35,9 +36,19 @@ async function start() {
   const hasAnalysis = Object.values(evals).some(lines => lines.length);
   const recordedPly = new Map(recorded.map((id, index) => [id, index]));
   const linesFor = id => evals[recordedPly.get(id)] || [];
+  const side = $("sharedSide");
+  side.hidden = !hasReplay;
   $("kifuDrawerBtn").hidden = !hasReplay;
   $("kifuDrawerBtn").setAttribute("aria-controls", "kifuCard");
-  const setDrawer = wireKifuDrawer({ modal: true });
+  const phone = matchMedia("(max-width: 900px)");
+  const setDrawer = wireKifuDrawer({
+    modalBackground: document.querySelectorAll(".topbar, #boardArea, .shared-footer"),
+  });
+  phone.addEventListener("change", () => setDrawer(false));
+
+  const toggle = $("sharedShowAnalysis");
+  toggle.checked = false;
+  $("sharedAnalysisToggle").hidden = !hasAnalysis && !shared.evaluation;
   const kifu = hasReplay ? exportGame(game) : "";
   const copy = $("kifuCopyBtn");
   copy.hidden = !hasReplay;
@@ -76,6 +87,7 @@ async function start() {
       render();
     } catch (error) {
       $("sharedStatus").textContent = error.message;
+      $("sharedStatus").hidden = false;
       board.layout();
     }
   }
@@ -101,7 +113,15 @@ async function start() {
     const label = document.createElement("span");
     label.className = "mv-text";
     label.textContent = moveLabel(game.nodes[id]);
-    button.append(number, label);
+    const best = linesFor(id)[0];
+    const evaluation = document.createElement("span");
+    evaluation.className = "mv-eval shared-kifu-eval";
+    if (best) {
+      const sfen = game.nodes[id].sfen;
+      evaluation.textContent = scoreText(best, sfen);
+      evaluation.classList.add(senteScore(best, sfen) < 0 ? "minus" : "plus");
+    }
+    button.append(number, label, evaluation);
     button.onclick = () => { seekRecorded(index); setDrawer(false); };
     row.append(button);
     moves.append(row);
@@ -115,8 +135,20 @@ async function start() {
   }
 
   $("kifuDrawerBtn").addEventListener("click", () => {
-    if (!$("kifuCard").hidden) activeRow?.scrollIntoView({ block: "nearest", container: "nearest" });
+    if (document.body.classList.contains("kifu-open")) activeRow?.scrollIntoView({ block: "nearest", container: "nearest" });
   });
+
+  const graphCard = $("graphCard");
+  graphCard.hidden = true;
+  const graph = createEvalGraph($("evalGraph"), {
+    current: () => game.current,
+    path: () => recorded,
+    evaluation: id => senteScore(linesFor(id)[0], game.nodes[id].sfen),
+    branchCount: () => 0,
+    jump: id => seekRecorded(recordedPly.get(id)),
+    canSeek: () => !phone.matches && toggle.checked,
+  });
+  toggle.addEventListener("change", render);
 
   function render() {
     const atShared = game.current === recorded[sharedPly];
@@ -124,16 +156,39 @@ async function start() {
     board.update(atShared ? shared.lastMove : node().move);
     const next = line[ply + 1];
     const lines = linesFor(game.current);
-    const specs = options.showNext && next ? [[game.nodes[next].move, "next", 1, options.showLabels ? "指し手" : ""]] : [];
-    if (options.showCandidates) lines.forEach((entry, index) => {
+    const specs = [];
+    if (toggle.checked) lines.forEach((entry, index) => {
       const [move] = entry.pv;
-      if (!move || specs.some(spec => spec[0] === move)) return;
+      if (!move) return;
       const text = scoreText(entry, node().sfen);
       specs.push([move, index ? "best sub" : "best", index ? .6 : 1,
         options.showLabels ? (index ? `候補${index + 1}` : "候補手") : "",
         { text, cls: senteScore(entry, node().sfen) < 0 ? "minus" : "plus", promo: move.endsWith("+") ? "成" : "" }]);
     });
+    if (toggle.checked && options.showNext && next && !specs.some(spec => spec[0] === game.nodes[next].move)) {
+      specs.push([game.nodes[next].move, "next", 1, options.showLabels ? "指し手" : ""]);
+    }
     board.setOverlay(specs);
+    const [best] = lines;
+    const snapshot = atShared && !best ? shared.evaluation : "";
+    const summary = $("sharedBest");
+    const hideSummary = !toggle.checked || (!best && !snapshot);
+    const needsLayout = summary.hidden !== hideSummary || !$("sharedStatus").hidden;
+    summary.hidden = hideSummary;
+    summary.toggleAttribute("data-snapshot", Boolean(snapshot));
+    if (!summary.hidden) {
+      const sfen = node().sfen;
+      const value = senteScore(best, sfen);
+      $("sharedScore").textContent = best ? scoreText(best, sfen) : snapshot;
+      $("sharedScore").classList.toggle("minus", value < 0);
+      $("sharedVerdict").textContent = best ? verdict(value) : "";
+      $("sharedVerdict").dataset.side = Math.abs(value) < 150 ? "even" : value > 0 ? "sente" : "gote";
+      $("sharedDepth").textContent = best?.depth ? `深さ ${best.depth}/${best.seldepth || "-"}` : "";
+      $("sharedNodes").textContent = best?.nodes ? `${fmtNum(best.nodes)} nodes` : "";
+    }
+    graphCard.hidden = !toggle.checked || !hasAnalysis;
+    side.toggleAttribute("data-show-evaluation", toggle.checked && hasAnalysis);
+    if (!graphCard.hidden) graph.render();
     renderPositionNavigation(ply, line.length - 1, currentPlayer);
     document.querySelector(".ply-display").hidden = !hasReplay && line.length === 1;
     const onRecord = game.current === recorded[ply];
@@ -144,14 +199,14 @@ async function start() {
     $("btnPrev").disabled = !ply;
     $("btnEnd").disabled = $("btnNext").disabled = ply === line.length - 1;
     $("plySlider").disabled = line.length === 1;
-    const turn = `${currentPlayer === "sente" ? "先手" : "後手"}の手番`;
-    const evaluation = atShared && !lines.length ? shared.evaluation : "";
-    $("sharedStatus").textContent = evaluation ? `${turn}　${evaluation}` : turn;
+    $("sharedStatus").hidden = true;
     activeRow?.classList.remove("cur");
     activeRow?.firstElementChild.removeAttribute("aria-current");
     activeRow = onRecord ? rows[ply] : null;
     activeRow?.classList.add("cur");
     activeRow?.firstElementChild.setAttribute("aria-current", "step");
+    if (!phone.matches) activeRow?.scrollIntoView({ block: "nearest", container: "nearest" });
+    if (needsLayout) board.layout();
   }
 
   function seek(index) {
@@ -167,9 +222,8 @@ async function start() {
   }
 
   const dialogs = createDialogs({ dialogHost: $("dialogHost") });
-  $("optBestMove").closest("label").hidden = !hasAnalysis;
+  $("optBestMove").closest("label").hidden = true;
   await displaySettings(board, { showNext: false, ...shared.theme }, current => { options = current; render(); }, () => {});
-  board.layout();
   $("settingsBtn").disabled = false;
   $("settingsBtn").onclick = () => dialogs.showDialog($("dlgSettings"));
   wirePositionNavigation({ start: () => seekRecorded(0), previous: () => seek(ply - 1), next: () => seek(ply + 1),
@@ -197,4 +251,5 @@ async function start() {
 }
 start().catch(() => {
   $("sharedStatus").textContent = "共有局面を読み込めませんでした。";
+  $("sharedStatus").hidden = false;
 });

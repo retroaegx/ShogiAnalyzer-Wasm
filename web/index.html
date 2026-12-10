@@ -166,24 +166,26 @@
         </section>
 
         <!-- Eval graph -->
+        <!-- EVAL_GRAPH_START -->
         <section class="card graph-card" id="graphCard">
           <header class="card-head">
             <h2>評価値の推移</h2>
           </header>
           <div class="graph-wrap"><canvas id="evalGraph" class="graph"></canvas></div>
         </section>
+        <!-- EVAL_GRAPH_END -->
 
         <!-- Kifu -->
         <!-- phone: this card becomes a drawer that slides in from the right -->
         <section class="card kifu-card" id="kifuCard" aria-label="棋譜">
+          <!-- KIFU_HEADER_START -->
           <header class="card-head">
             <h2>棋譜</h2>
-            <!-- KIFU_COPY_START -->
             <button id="kifuCopyBtn" class="kifu-copy" type="button" title="棋譜を KIF 形式でクリップボードにコピー" aria-label="棋譜を KIF 形式でコピー"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-copy"/></svg><span>KIFコピー</span></button>
-            <!-- KIFU_COPY_END -->
             <span class="card-sub" id="kifuSub"></span>
             <button id="kifuDrawerClose" class="icon-btn drawer-close" type="button" aria-label="棋譜を閉じる"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-close"/></svg></button>
           </header>
+          <!-- KIFU_HEADER_END -->
           <div class="kifu-columns" aria-hidden="true"><span>手数</span><span>指し手</span><span>評価値</span><span></span></div>
           <ol class="move-list" id="moveList"></ol>
           <div class="variations" id="variations" hidden>
