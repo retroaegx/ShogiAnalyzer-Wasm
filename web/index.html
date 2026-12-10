@@ -96,7 +96,9 @@
             <button id="btnNext" class="nav-btn" type="button" title="1手進む (→)" aria-label="1手進む"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-next"/></svg><span class="nav-label" aria-hidden="true">進む</span></button>
             <button id="btnEnd" class="nav-btn" type="button" title="最後へ (End)" aria-label="最後へ"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-last"/></svg><span class="nav-label" aria-hidden="true">最後</span></button>
           </div>
+          <!-- KIFU_DRAWER_START -->
           <button id="kifuDrawerBtn" class="nav-btn kifu-btn" type="button" title="棋譜" aria-label="棋譜を開く"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-list"/></svg><span>棋譜</span></button>
+          <!-- KIFU_DRAWER_END -->
           <button id="flipBtn" class="nav-btn flip-btn" type="button" title="盤を反転（先手・後手の向きを入れ替え） (F)" aria-label="盤を反転"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-flipboard"/></svg><span>反転</span></button>
           <!-- PLY_NAV_END -->
           <!-- phone: always-visible analysis summary -->
@@ -168,14 +170,12 @@
         </section>
 
         <!-- Eval graph -->
-        <!-- EVAL_GRAPH_START -->
         <section class="card graph-card" id="graphCard">
           <header class="card-head">
             <h2>評価値の推移</h2>
           </header>
           <div class="graph-wrap"><canvas id="evalGraph" class="graph"></canvas></div>
         </section>
-        <!-- EVAL_GRAPH_END -->
 
         <!-- Kifu -->
         <!-- phone: this card becomes a drawer that slides in from the right -->

@@ -89,11 +89,20 @@ export function createBoardLayout(els, onLayout, { shared = false } = {}) {
 
     let bs;
     let phoneStandK = PHONE_STAND_K;
-    if (shared) {
-      const stands = mobile ? 0 : 2 * cellPerBs * 1.9;
-      const width = els.boardArea.clientWidth - (mobile ? 0 : 24) - (coordsOutside ? coordMin : 0);
+    if (shared && mobile) {
+      const area = els.boardArea;
+      const main = area.parentElement;
+      const side = main.querySelector(".side");
+      const uiHeight = [...area.children].reduce((height, item) => item === els.boardStage ? height : height + item.offsetHeight, 0);
+      const coord = coordsOutside ? coordMax : 0;
+      const available = main.clientHeight - side.offsetHeight - uiHeight - coord - 6;
+      if (main.clientHeight < 470) phoneStandK = 0.68;
+      bs = Math.min(area.clientWidth - coord, available / (g.natH / g.natW + 2 * cellPerBs * phoneStandK));
+    } else if (shared) {
+      const stands = 2 * cellPerBs * 1.9;
+      const width = els.boardArea.clientWidth - 24 - (coordsOutside ? coordMin : 0);
       const height = els.boardArea.clientHeight - els.navbar.offsetHeight - 42;
-      bs = Math.min(width / (1 + stands + coordK), mobile ? Infinity : height / (g.natH / g.natW + coordK));
+      bs = Math.min(width / (1 + stands + coordK), height / (g.natH / g.natW + coordK));
     } else if (mobile) {
       // Phone: nothing scrolls and the panels touch. The board takes the full screen width; the top
       // bar and the panels under it (move buttons, 候補手 row) scale down with CSS zoom until board,
@@ -176,7 +185,7 @@ export function createBoardLayout(els, onLayout, { shared = false } = {}) {
       bs = Math.min(bsW, bsH);
     }
     root.classList.toggle("desktop-nav-compact", !mobile);
-    bs = Math.floor(clamp(bs, mobile ? 160 : 220, 1400)); // phones: never larger than the space left
+    bs = Math.floor(clamp(bs, mobile ? (shared ? 72 : 160) : 220, 1400));
     const scale = bs / g.natW;
     const cell = (g.rw * scale) / 9;
     const coord = coordsOutside ? Math.round(clamp(cell * coordRatio, coordMin, coordMax)) : 0;
