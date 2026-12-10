@@ -81,24 +81,28 @@ export class UsiEngine {
   constructor({ singleThread = false } = {}) {
     this.singleThread = singleThread;
     this.files = null;
-    this.stopped = false;
+    this.stopping = false;
     this.createWorker();
   }
 
   createWorker() {
     const mode = this.singleThread ? "single" : "threaded";
-    this.worker = new Worker("/engine/usi-worker.js?mode=" + mode);
+    const worker = this.worker = new Worker("/engine/usi-worker.js?mode=" + mode);
     this.pending = null;
     this.searching = false;
-    this.worker.onmessage = ({ data }) => {
+    worker.onmessage = ({ data }) => {
+      if (this.worker !== worker) return;
       if (data.type === "error" || (typeof data === "string" && /Error!|params read failed|could not read|hash mismatch/i.test(data))) {
         this.pending?.reject(new Error(data.message || data));
         return;
       }
       this.pending?.receive(data);
     };
-    this.worker.onerror = () => this.pending?.reject(new Error("Wasmエンジンを読み込めませんでした。"));
-    this.worker.onmessageerror = () => this.pending?.reject(new Error("エンジンとの通信に失敗しました。"));
+    const fail = message => {
+      if (this.worker === worker) this.pending?.reject(new Error(message));
+    };
+    worker.onerror = () => fail("Wasmエンジンを読み込めませんでした。");
+    worker.onmessageerror = () => fail("エンジンとの通信に失敗しました。");
   }
 
   waitFor(send, accept, ms, each = null) {
@@ -136,21 +140,21 @@ export class UsiEngine {
     this.send("setoption name BookFile value no_book");
     this.send("setoption name Threads value 1");
     this.send("setoption name USI_Hash value 16");
-    this.send("setoption name PvInterval value 100");
+    // Send the initial shallow PV immediately. The UI coalesces updates per animation frame.
+    this.send("setoption name PvInterval value 0");
     await this.waitFor(() => this.send("isready"), line => line === "readyok", 30000);
   }
 
-  async search(position, count, milliseconds, onInfo) {
-    this.stopped = false;
+  async search(position, count, milliseconds, isCurrent, onInfo) {
     if (!this.worker) {
       this.createWorker();
-      try { await this.ready(); } catch (error) {
-        if (this.stopped) return;
-        throw error;
-      }
+      await this.ready();
     }
+    // A burst of navigation can replace the position while the fallback worker initializes.
+    if (!isCurrent()) return;
     this.send(`setoption name MultiPV value ${count}`);
     this.send(position);
+    this.stopping = false;
     this.searching = true;
     try {
       await this.waitFor(() => this.send(`go movetime ${milliseconds}`),
@@ -160,15 +164,16 @@ export class UsiEngine {
           if (info) onInfo(info);
         });
     } catch (error) {
-      if (!this.stopped) throw error;
+      if (!(this.singleThread && this.stopping)) throw error;
     } finally { this.searching = false; }
   }
 
   stop() {
-    if (this.singleThread && (this.searching || this.pending)) {
-      this.stopped = true;
-      this.close();
-    } else if (this.searching) this.send("stop");
+    if (!this.searching || this.stopping) return;
+    this.stopping = true;
+    // The single-threaded Wasm call cannot read messages until its search returns.
+    if (this.singleThread) this.close();
+    else this.send("stop");
   }
 
   close() {

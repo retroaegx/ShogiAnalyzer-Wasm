@@ -2,7 +2,7 @@ import { analysisArrows } from "./analysis-arrows.js";
 import { renderEvaluation, scoreText, senteScore, verdict } from "./analysis-display.js";
 import { openStore } from "./browser-store.js";
 import { createBoard } from "./board.js?v=promotion-picker";
-import { UsiEngine, MODEL, MODEL_BYTES, downloadModel } from "./engine.js?v=model-download";
+import { UsiEngine, MODEL, MODEL_BYTES, downloadModel } from "./engine.js?v=live-handoff";
 import { appendMove, currentLine, exportGame, newGame, positionCommand } from "./game.js";
 import { kifMove, moveTarget } from "./shogi.js";
 import { DEFAULT_START_SFEN, parseSfen } from "./vendor/sfen.js";
@@ -395,7 +395,7 @@ async function runAnalysis() {
         renderAnalysis();
       }
       const scores = new Map();
-      await engine.search(positionCommand(data, id), count, milliseconds, info => {
+      await engine.search(positionCommand(data, id), count, milliseconds, () => target === generation, info => {
         if (target !== generation) return;
         scores.set(info.index, info);
         data.evals[id] = [...scores.values()].sort((a, b) => a.index - b.index);
@@ -404,15 +404,13 @@ async function runAnalysis() {
       });
     }
     if (target === generation) {
-      try {
-        await checkpointWorkspace();
+      // Saving results must not hold the engine busy while another position is selected.
+      checkpointWorkspace().then(() => {
         if (analyzingAll && target === generation) toast("全解析が完了しました。");
-      } catch (error) {
-        toast("解析結果の同期に失敗しました。 " + error.message);
-      }
+      }).catch(error => toast("解析結果の同期に失敗しました。 " + error.message));
     }
   } catch (error) {
-    if (target !== generation && !enabled && !batch) return;
+    if (!session) return;
     failed = true;
     enabled = false;
     batch = false;
