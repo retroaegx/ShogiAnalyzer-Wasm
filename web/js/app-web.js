@@ -1,13 +1,14 @@
 import { openStore } from "./browser-store.js";
 import { createBoard } from "./board.js?v=share-replay";
 import { UsiEngine, MODEL, MODEL_BYTES, downloadModel } from "./engine.js?v=model-download";
-import { appendMove, currentLine, exportGame, importGame, newGame, positionCommand } from "./game.js";
+import { appendMove, currentLine, exportGame, newGame, positionCommand } from "./game.js";
 import { kifMove, kifPv, moveTarget } from "./shogi.js";
 import { DEFAULT_START_SFEN, parseSfen } from "./vendor/sfen.js";
 import { recordApi, RecordConflict } from "./record-api.js?v=account-preferences";
 import { openWorkspace } from "./workspace.js?v=account-preferences";
 import { displaySettings } from "./display-settings.js?v=account-preferences";
 import { copyKifu } from "./kifu-copy.js";
+import { wireKifuImport } from "./kifu-import.js";
 import { createDialogs } from "./dialogs.js";
 import { wireShareDialog } from "./share_dialog.js?v=share-card";
 import { HANDICAPS } from "./handicaps.js";
@@ -21,6 +22,7 @@ let engine, loading = false, enabled = false, batch = false, busy = false, gener
 let analysisFrame = 0, liveNode = null, batchPosition = null;
 const changedScores = new Set();
 let cacheTimer, toastTimer, workspaceDirty = false, recordSave = null, flipped = false;
+let gameEdit = 0, savedEdit = 0;
 let options = { showNext: true, showCandidates: true };
 const DEFAULT_BATCH_SECONDS = 1;
 let batchSeconds = DEFAULT_BATCH_SECONDS;
@@ -120,6 +122,7 @@ function choosePromotion() {
 function play(move) {
   if (batch || !sessionActive()) return;
   try { appendMove(game, move); } catch (error) { toast(error.message); return; }
+  gameEdit++;
   changePosition();
   scheduleCache();
 }
@@ -392,6 +395,7 @@ function removeVariation(id) {
   parent.children = parent.children.filter(child => child !== id);
   if (game.preferred[parent.id] === id) delete game.preferred[parent.id];
   const pending = [id];
+  gameEdit++;
   while (pending.length) {
     const removed = pending.pop();
     pending.push(...game.nodes[removed].children);
@@ -428,20 +432,24 @@ function checkpointWorkspace() {
 }
 
 function saveRecord() {
-  if (recordSave || !sessionActive()) return;
+  if (recordSave || !sessionActive()) return recordSave;
+  const edit = gameEdit;
   const document = structuredClone(game);
   recordSave = records.save(document, revision).then(result => {
     if (game.id === document.id) {
       revision = result.revision;
+      savedEdit = edit;
       markWorkspace();
       syncWorkspace();
     }
     toast("棋譜一覧に保存しました。");
-  }).catch(error => toast(error.message)).finally(() => {
+    return true;
+  }).catch(error => { toast(error.message); return false; }).finally(() => {
     recordSave = null;
     prepared();
   });
   prepared();
+  return recordSave;
 }
 
 function pauseAnalysis() {
@@ -467,6 +475,7 @@ function background() {
 function loadGame(next, recordRevision = null) {
   clearTimeout(cacheTimer);
   game = next;
+  gameEdit = savedEdit = 0;
   revision = recordRevision;
   changePosition();
   scheduleCache();
@@ -663,22 +672,31 @@ async function initEngine(download) {
   }
 }
 
-async function library() {
+async function library(dialogs, confirmReplace) {
   if (!sessionActive()) return;
+  const list = $("gameList"), filter = $("gameFilter");
+  filter.value = "";
+  filter.oninput = null;
+  list.replaceChildren(element("li", "empty", "読み込み中…"));
+  dialogs.showDialog($("dlgOpen"));
   const items = await records.list();
-  const list = $("library");
-  list.replaceChildren();
+  const rows = [];
   for (const item of items) {
     const row = document.createElement("li");
-    row.append(button(item.title, async () => {
+    row.classList.toggle("cur", item.id === game.id);
+    const title = item.title || "無題";
+    const open = button("", async () => {
       try {
         const data = await records.get(item.id);
+        if ($("dlgOpen").hidden || batch || !sessionActive()) return;
+        dialogs.closeDialog(null);
+        if (!(await confirmReplace())) return;
         pauseAnalysis();
         loadGame(data.game, data.revision);
-        $("libraryDialog").close();
       } catch (error) { toast(error.message); }
-    }),
-      button("削除", async () => {
+    });
+    open.append(element("span", "g-title", title), element("span", "g-date", new Date(item.updated_at).toLocaleDateString("ja-JP")));
+    const remove = button("", async () => {
         if (!sessionActive() || !window.confirm("この棋譜と解析結果をサーバーから削除しますか？")) return;
         try {
           if (item.id === game.id) {
@@ -691,17 +709,29 @@ async function library() {
             loadGame(newGame());
             syncWorkspace();
           }
-          row.remove();
+          rows.splice(rows.findIndex(entry => entry.row === row), 1);
+          draw();
         } catch (error) {
           prepared();
           toast(error.message);
         }
-      }));
-    list.append(row);
+    });
+    remove.className = "g-delete";
+    remove.setAttribute("aria-label", `「${title}」を削除`);
+    remove.append(icon("close"));
+    row.append(open, remove);
+    rows.push({ row, title: title.toLowerCase() });
   }
-  if (!items.length) list.textContent = "保存した棋譜はありません。";
-  $("cachePolicy").textContent = "「保存」を押した棋譜を、このアカウントに期限なしで保管します。";
-  $("libraryDialog").showModal();
+  function draw() {
+    const search = filter.value.trim().toLowerCase();
+    const shown = rows.filter(item => item.title.includes(search));
+    const fragment = document.createDocumentFragment();
+    for (const item of shown) fragment.append(item.row);
+    if (!shown.length) fragment.append(element("li", "empty", "棋譜がありません"));
+    list.replaceChildren(fragment);
+  }
+  filter.oninput = draw;
+  draw();
 }
 
 function wire() {
@@ -715,10 +745,25 @@ function wire() {
   $("titleDialog").onclose = () => {
     if ($("titleDialog").returnValue !== "apply") return;
     game.title = $("title").value;
+    gameEdit++;
     $("titleLabel").textContent = game.title;
     scheduleCache();
   };
-  const dialogs = createDialogs({ dialogHost: $("dialogHost") }, element);
+  const dialogs = createDialogs({ dialogHost: $("dialogHost"),
+    ...Object.fromEntries(["dlgConfirmTitle", "dlgConfirmMsg", "dlgConfirmExtra", "dlgConfirmActions", "dlgConfirm"].map(id => [id, $(id)])),
+  }, element);
+  async function confirmReplace() {
+    if (gameEdit === savedEdit && (revision !== null || !game.nodes.root.children.length)) return true;
+    const previous = game;
+    const choice = await dialogs.confirmDialog({
+      title: "保存されていない変更があります",
+      message: "別の棋譜を開く前に、表示中の棋譜を保存しますか？",
+      actions: [{ label: "キャンセル", value: null }, { label: "保存せずに続ける", value: "discard", danger: true },
+        { label: "保存して続ける", value: "save", primary: true }],
+    });
+    if (!choice || (choice === "save" && !(await saveRecord()))) return false;
+    return game === previous && !batch && sessionActive();
+  }
   function setMenuLoad(open) {
     $("menuLoadLayer").hidden = !open;
     $("menuLoad").setAttribute("aria-expanded", String(open));
@@ -841,27 +886,33 @@ function wire() {
   document.addEventListener("pointerdown", event => {
     if (!$("loadMenu").contains(event.target)) openLoadMenu(false);
   });
-  function importDialog(file) {
-    openLoadMenu(false);
-    $("importError").textContent = "";
-    $("importDialog").showModal();
-    if (file) $("importFile").click();
-    else $("importText").focus();
-  }
-  $("importBtn").onclick = () => importDialog(true);
-  $("pasteBtn").onclick = async () => {
-    importDialog(false);
-    try {
-      const text = await navigator.clipboard.readText();
-      if (text && $("importDialog").open && !$("importText").value) $("importText").value = text;
-    } catch {}
-  };
+  wireKifuImport({
+    dialogs, closeLoadMenu: () => openLoadMenu(false), canImport: () => !batch && sessionActive(),
+    parse: async (text, filename) => {
+      const response = await fetch("/api/import", {
+        method: "POST", cache: "no-store",
+        headers: { "X-Shogi-Account": session.account, "Content-Type": "application/json" },
+        body: JSON.stringify({ text, filename }),
+      });
+      if (response.status === 422) throw new Error("棋譜を読み込めませんでした。KIF・KI2・USI・SFEN形式と指し手を確認してください。");
+      if (response.status === 413) throw new Error("棋譜ファイルが大きすぎます。");
+      if (!response.ok) throw new Error("棋譜の読み込みに失敗しました。");
+      return response.json();
+    },
+    load: async (imported, message) => {
+      if (!(await confirmReplace())) return;
+      pauseAnalysis();
+      loadGame(imported);
+      toast(message);
+    },
+    toast,
+  });
   wirePositionNavigation({
     start: () => jump("root"), previous: () => byPly(-1), next: () => byPly(1),
     end: () => jump(currentLine(game).at(-1)), seek: ply => jump(currentLine(game)[ply]),
     flip: () => { flipped = !flipped; board.flip(); scheduleCache(); },
   });
-  $("commentInput").oninput = event => { node().comment = event.target.value; scheduleCache(); };
+  $("commentInput").oninput = event => { node().comment = event.target.value; gameEdit++; scheduleCache(); };
   $("handicap").replaceChildren(...HANDICAPS.map(([name, sfen]) => new Option(name, sfen ?? "")));
   $("newGameBtn").onclick = () => {
     if (!sessionActive()) return;
@@ -875,28 +926,11 @@ function wire() {
     loadGame(newGame(undefined, $("handicap").value || DEFAULT_START_SFEN));
   };
   $("saveBtn").onclick = saveRecord;
-  $("openBtn").onclick = () => library().catch(error => toast(error.message));
+  $("openBtn").onclick = () => library(dialogs, confirmReplace).catch(error => {
+    $("gameList").replaceChildren(element("li", "empty", error.message));
+  });
   $("loadOpenItem").onclick = () => { openLoadMenu(false); $("openBtn").click(); };
   $("kifuCopyBtn").onclick = () => copyKifu(exportGame(game), game.start, toast);
-  $("applyImport").onclick = async () => {
-    try {
-      if (!sessionActive()) return;
-      const file = $("importFile").files[0];
-      let text = $("importText").value;
-      if (file) {
-        if (file.size > 6_000_000) throw new Error("棋譜ファイルは6MB以下を指定してください。");
-        const bytes = await file.arrayBuffer();
-        try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
-        catch { text = new TextDecoder("shift_jis").decode(bytes); }
-      }
-      const imported = importGame(text);
-      pauseAnalysis();
-      loadGame(imported);
-      $("importDialog").close();
-      $("importFile").value = "";
-      $("importText").value = "";
-    } catch (error) { $("importError").textContent = error.message; }
-  };
   $("exportBtn").onclick = () => {
     if (!sessionActive()) return;
     const url = URL.createObjectURL(new Blob([exportGame(game)], { type: "text/plain;charset=utf-8" }));

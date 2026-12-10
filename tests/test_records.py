@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.auth import GoogleLogin, SESSION_AGE
+from app.kifu_core.kifu_common import format_bod
 from app.main import create_app, SESSION
 from test_auth import CONFIG
 
@@ -55,6 +56,36 @@ class RecordTests(TestCase):
         other_device = self.client("alice")
         self.assertEqual(other_device.get(self.url).json(), {"game": self.game, "revision": 1})
         self.assertEqual(other_device.get("/api/games").json()[0]["id"], self.id)
+
+    def test_kifu_import_uses_original_formats_without_writing_saved_records(self):
+        owner = self.client("alice")
+        path = "/api/import"
+        ki2 = {"text": "#KI2\n▲７六歩 △３四歩", "filename": "サンプル"}
+        self.assertEqual(self.client().post(path, json=ki2).status_code, 401)
+        self.assertEqual(owner.post(path, json=ki2, headers={"Origin": "https://example.com"}).status_code, 403)
+        result = owner.post(path, json=ki2).json()
+        self.assertEqual(result["format"], "kif2")
+        game = result["game"]
+        self.assertEqual(game["title"], "サンプル")
+        self.assertEqual(game["nodes"][game["current"]]["move"], "3c3d")
+        handicap = owner.post(path, json={"text": "手合割：飛車落ち\n手数----指手---------消費時間--\n1 ３四歩(33)"})
+        self.assertEqual(handicap.status_code, 200, handicap.text)
+        self.assertIn(" w ", handicap.json()["game"]["start"])
+        diagram_start = "4k4/9/9/9/9/9/9/9/4K4 b - 1"
+        diagram = "#KIF\n" + "\n".join(format_bod(diagram_start)) + "\n手数----指手---------消費時間--"
+        response = owner.post(path, json={"text": diagram})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["game"]["start"], diagram_start)
+        branched = owner.post(path, json={"text": "表題：変化\n手合割：平手\n手数----指手---------消費時間--\n1 ７六歩(77)\n*前進\n2 ３四歩(33)\n変化：2手\n2 ８四歩(83)"})
+        tree = branched.json()["game"]
+        first = tree["nodes"][tree["nodes"]["root"]["children"][0]]
+        self.assertEqual(first["comment"], "前進")
+        self.assertEqual(len(first["children"]), 2)
+        for text in ("sfen " + START, START, "position startpos moves 7g7f", "7g7f 3c3d"):
+            self.assertEqual(owner.post(path, json={"text": text}).status_code, 200, text)
+        for text in ("position startpos moves 7g7e", "sfen 9/9/9/9/9/9/9/9/9 b 200P 1", "無関係なテキスト"):
+            self.assertEqual(owner.post(path, json={"text": text}).status_code, 422, text)
+        self.assertEqual(owner.get("/api/games").json(), [])
 
     def test_preferences_are_private_and_merge_only_changed_fields(self):
         url = "/api/preferences"

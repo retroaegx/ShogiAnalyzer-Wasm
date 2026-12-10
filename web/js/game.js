@@ -1,5 +1,5 @@
 import { DEFAULT_START_SFEN, parseSfen } from "./vendor/sfen.js";
-import { buildUsiDrop, buildUsiMove, parseUsi } from "./vendor/usi.js";
+import { parseUsi } from "./vendor/usi.js";
 import { canPromote, kifMove, legalDrops, legalMovesFrom, moveTarget, mustPromote, sfenAfterMove } from "./shogi.js";
 
 export function newGame(title = "無題の棋譜", sfen = DEFAULT_START_SFEN) {
@@ -44,33 +44,6 @@ export function currentLine(game, preferred = game.preferred) {
   return path;
 }
 
-function checkedSfen(sfen) {
-  const fields = sfen.split(/\s+/);
-  const position = parseSfen(sfen);
-  if (fields.length !== 4 || !position || !/^[bw]$/.test(fields[1]) ||
-      !/^(?:-|(?:[1-9]\d{0,2})?[RBGSNLPrbgsnlp](?:(?:[1-9]\d{0,2})?[RBGSNLPrbgsnlp])*)$/.test(fields[2]) ||
-      !/^[1-9]\d{0,5}$/.test(fields[3])) {
-    throw new Error("SFENを読み込めません。");
-  }
-  const limits = { king: 2, rook: 2, bishop: 2, gold: 4, silver: 4, knight: 4, lance: 4, pawn: 18 };
-  const count = {};
-  const kings = { sente: 0, gote: 0 };
-  for (const piece of position.board.flat().filter(Boolean)) {
-    const type = piece.piece === "horse" ? "bishop" : piece.piece === "dragon" ? "rook" :
-      piece.piece.replace("promoted_", "");
-    count[type] = (count[type] || 0) + 1;
-    if (type === "king") kings[piece.owner]++;
-  }
-  for (const hands of Object.values(position.capturedPieces)) {
-    for (const [type, value] of Object.entries(hands)) count[type] = (count[type] || 0) + value;
-  }
-  if (Object.values(kings).some(value => value > 1) ||
-      Object.entries(count).some(([type, value]) => value > limits[type])) {
-    throw new Error("SFENに将棋の駒の上限を超える枚数が含まれています。");
-  }
-  return fields.join(" ");
-}
-
 export function positionCommand(game, id) {
   const moves = [];
   let node = game.nodes[id];
@@ -79,76 +52,6 @@ export function positionCommand(game, id) {
     node = game.nodes[node.parent];
   }
   return "position sfen " + game.start + (moves.length ? " moves " + moves.reverse().join(" ") : "");
-}
-
-const PIECES = { 歩:"pawn", 香:"lance", 桂:"knight", 銀:"silver", 金:"gold", 角:"bishop", 飛:"rook" };
-const FULL = "０１２３４５６７８９";
-const KANJI = "〇一二三四五六七八九";
-const digit = c => FULL.includes(c) ? FULL.indexOf(c) : KANJI.includes(c) ? KANJI.indexOf(c) : Number(c);
-
-function parseKifMove(body, preceding) {
-  const match = body.match(/^(同|[１-９1-9][一二三四五六七八九１-９1-9])\s*(.*)$/);
-  if (!match) throw new Error("棋譜の指し手を認識できません。");
-  const [, square, notation] = match;
-  const to = square === "同" ? moveTarget(preceding) : { row: digit(square[1]) - 1, col: 9 - digit(square[0]) };
-  if (!to) throw new Error("棋譜の「同」の移動先がありません。");
-  if (/打/.test(notation)) return buildUsiDrop({ pieceType: PIECES[notation[0]], toRow: to.row, toCol: to.col });
-  const from = notation.match(/\(([1-9])([1-9])\)/);
-  if (!from) throw new Error("移動元座標のあるKIF、またはUSI形式を指定してください。");
-  return buildUsiMove({ fromRow: Number(from[2]) - 1, fromCol: 9 - Number(from[1]), toRow: to.row,
-    toCol: to.col, promote: /(?<!不)成\(/.test(notation) });
-}
-
-export function importGame(text) {
-  text = text.replace(/^\uFEFF/, "").trim();
-  if (!text) throw new Error("棋譜を入力してください。");
-  if (text.length > 2000000) throw new Error("棋譜は2MB以下のテキストを指定してください。");
-  if (!text.includes("手合割") && !/手数-+指手/.test(text)) {
-    const raw = text.replace(/^position\s+/, "");
-    const [head, tail] = raw.split(/\s+moves\s+/, 2);
-    const sfen = head.startsWith("sfen ") ? head.slice(5) : head.includes("/") ? head : DEFAULT_START_SFEN;
-    const moves = tail ?? (head === "startpos" || head.includes("/") ? "" : head);
-    const game = newGame("読み込んだ棋譜", checkedSfen(sfen));
-    for (const move of moves.split(/\s+/).filter(Boolean)) appendMove(game, move);
-    return game;
-  }
-  const lines = text.split(/\r?\n/);
-  if (lines.some(line => /^\s*[|｜]/.test(line)) ||
-      lines.some(line => /^手合割[：:]\s*(?!平手\s*$)\S/.test(line))) {
-    throw new Error("盤面図・駒落ちの棋譜は、SFENとUSIの形式で読み込んでください。");
-  }
-  const title = lines.find(line => /^(表題|棋戦|タイトル)[：:]/.test(line))?.split(/[：:]/).slice(1).join("：").slice(0, 200);
-  const game = newGame(title || "読み込んだ棋譜");
-  let branchLine = ["root"];
-  const main = branchLine;
-  let variation = false;
-  for (const line of lines) {
-    const branch = line.match(/^変化[：:]\s*(\d+)手/);
-    if (branch) {
-      const before = Number(branch[1]) - 1;
-      game.current = branchLine[before] || main[before];
-      if (!game.current) throw new Error("KIFの変化開始手数が不正です。");
-      branchLine = (branchLine[before] ? branchLine : main).slice(0, before + 1);
-      variation = true;
-      continue;
-    }
-    if (line.startsWith("*")) {
-      const node = game.nodes[game.current];
-      node.comment = [node.comment, line.slice(1)].filter(Boolean).join("\n");
-      continue;
-    }
-    const row = line.match(/^\s*(\d+)\s+(\S.*)$/);
-    if (!row || /^(投了|中断|千日手|持将棋|詰み|時間切れ|反則|切れ負け|入玉勝ち|勝ち宣言)/.test(row[2])) continue;
-    try {
-      appendMove(game, parseKifMove(row[2], game.nodes[game.current].move));
-    } catch (error) {
-      throw new Error(`${row[1]}手目: ${error.message}`);
-    }
-    branchLine.push(game.current);
-  }
-  game.preferred = Object.fromEntries(main.slice(1).map((id, i) => [main[i], id]));
-  game.current = main.at(-1);
-  return game;
 }
 
 export function exportGame(game) {

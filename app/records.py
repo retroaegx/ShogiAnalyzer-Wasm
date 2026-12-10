@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
+from .kifu_import import MAX_IMPORT_BYTES, parse_kifu
 from .record_validation import parse_preferences, parse_record, parse_workspace
 from .shares import MAX_SHARE_REQUEST, create_share, share_card, share_page
 
@@ -303,6 +304,12 @@ def make_router(records, user, origin):
         owner = await run_in_threadpool(lambda: account(request, write=True))
         body = await read_json_body(request, 2048)
         return await run_in_threadpool(lambda: records.save_preferences(owner, parse_preferences(body)))
+
+    @routes.post("/api/import")
+    async def import_game(request: Request):
+        await run_in_threadpool(lambda: account(request, write=True))
+        body = await read_json_body(request, MAX_IMPORT_BYTES)
+        return await run_in_threadpool(parse_kifu, body)
 
     @routes.post("/api/shares", status_code=201)
     async def publish_share(request: Request):

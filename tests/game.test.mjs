@@ -1,30 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { currentLine, exportGame, importGame, positionCommand } from "../web/js/game.js";
+import { currentLine, exportGame, newGame, appendMove, positionCommand } from "../web/js/game.js";
 import { parseInfo } from "../web/js/engine.js";
 
-test("KIF variations and comments survive KIF export and reimport", () => {
-  const original = importGame(`表題：検証
-手合割：平手
-手数----指手---------消費時間--
-   1 ７六歩(77)
-*前進
-   2 ３四歩(33)
-
-変化：2手
-   2 ８四歩(83)
-`);
-  const again = importGame(exportGame(original));
-  assert.equal(again.title, "検証");
-  const [, first, second] = currentLine(again);
-  assert.equal(again.nodes[first].comment, "前進");
-  assert.equal(again.nodes[first].children.length, 2);
-  assert.match(positionCommand(again, second), /moves 7g7f 3c3d$/);
-});
-
-test("USI imports reject impossible moves and excessive pieces", () => {
-  assert.throws(() => importGame("position startpos moves 7g7e"), /合法手/);
-  assert.throws(() => importGame("position sfen 9/9/9/9/9/9/9/9/9 b 200P 1"), /上限/);
+test("Export preserves comments and branches", () => {
+  const game = newGame("検証");
+  appendMove(game, "7g7f");
+  const first = game.current;
+  game.nodes[first].comment = "前進";
+  appendMove(game, "8c8d");
+  game.current = first;
+  appendMove(game, "3c3d");
+  assert.match(exportGame(game), /表題：検証[\s\S]*\*前進[\s\S]*変化：2手/);
+  assert.equal(game.nodes[first].children.length, 2);
+  assert.match(positionCommand(game, currentLine(game).at(-1)), /moves 7g7f 3c3d$/);
+  assert.throws(() => appendMove(newGame(), "7g7e"), /合法手/);
 });
 
 test("multi-PV scores preserve rank, side-relative centipawns and mate scores", () => {

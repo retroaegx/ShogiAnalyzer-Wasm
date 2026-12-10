@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/app.css?v=share-card">
-  <script type="module" src="/wasm-ui/app-web.js?v=shared-settings"></script>
+  <script type="module" src="/wasm-ui/app-web.js?v=kifu-import"></script>
 </head>
 <body>
   <div id="app" class="app" hidden>
@@ -198,17 +198,6 @@
     </main>
   </div>
 
-  <dialog class="wasm-dialog" id="importDialog">
-    <h2>棋譜を読み込む</h2>
-    <input id="importFile" type="file" accept=".kif,.kifu,.txt,.usi,.sfen">
-    <textarea id="importText" rows="7" aria-label="KIF・USI・SFEN" placeholder="KIF・USI・SFENを貼り付け"></textarea>
-    <p id="importError" role="status"></p>
-    <form method="dialog"><button>キャンセル</button><button id="applyImport" type="button" class="primary">読み込む</button></form>
-  </dialog>
-  <dialog class="wasm-dialog" id="libraryDialog">
-    <h2>棋譜一覧</h2><p id="cachePolicy"></p><ul id="library"></ul>
-    <form method="dialog"><button>閉じる</button></form>
-  </dialog>
   <dialog class="wasm-dialog" id="promotion">
     <h2>駒を成りますか？</h2><form method="dialog"><button value="cancel">取り消し</button><button value="no">不成</button><button class="primary" value="yes">成る</button></form>
   </dialog>
@@ -261,6 +250,36 @@
   </dialog>
   <div id="dialogHost" class="dialog-host" hidden>
     <div class="dialog-backdrop" data-close></div>
+    <div class="dialog" id="dlgOpen" role="dialog" aria-modal="true" aria-labelledby="dlgOpenTitle" hidden>
+      <header class="dialog-head"><h3 id="dlgOpenTitle">保存した棋譜を開く</h3><button class="icon-btn" type="button" data-close aria-label="閉じる"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-close"/></svg></button></header>
+      <div class="dialog-body">
+        <input id="gameFilter" class="field" type="search" placeholder="タイトルで絞り込み" aria-label="タイトルで絞り込み">
+        <ul class="game-list" id="gameList"></ul>
+      </div>
+    </div>
+    <div class="dialog" id="dlgConfirm" role="dialog" aria-modal="true" aria-labelledby="dlgConfirmTitle" hidden>
+      <header class="dialog-head"><h3 id="dlgConfirmTitle"></h3><button class="icon-btn" type="button" data-close aria-label="閉じる"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-close"/></svg></button></header>
+      <div class="dialog-body"><p id="dlgConfirmMsg"></p><div id="dlgConfirmExtra" hidden></div></div>
+      <footer class="dialog-foot" id="dlgConfirmActions"></footer>
+    </div>
+    <div class="dialog" id="dlgImport" role="dialog" aria-modal="true" aria-labelledby="dlgImportTitle" hidden>
+      <header class="dialog-head"><h3 id="dlgImportTitle">棋譜ファイルを読み込む</h3><button class="icon-btn" type="button" data-close aria-label="閉じる"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-close"/></svg></button></header>
+      <div class="dialog-body">
+        <label class="dropzone" id="dropzone">
+          <input id="importFile" type="file" accept=".kif,.kifu,.ki2,.ki2u,.usi,.sfen,.txt" hidden>
+          <svg aria-hidden="true" class="ico big"><use href="/icons/ui.svg#i-import"/></svg>
+          <span><b>ファイルを選択</b> またはここにドロップ</span>
+          <small>KIF / KI2 / USI / SFEN ・ 新しい棋譜として開きます</small>
+        </label>
+      </div>
+    </div>
+    <div class="dialog small" id="dlgPaste" role="dialog" aria-modal="true" aria-labelledby="dlgPasteTitle" hidden>
+      <header class="dialog-head"><h3 id="dlgPasteTitle">棋譜を貼り付け</h3><button class="icon-btn" type="button" data-close aria-label="閉じる"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-close"/></svg></button></header>
+      <div class="dialog-body">
+        <p class="muted">下の枠を長押し、または Ctrl+V で棋譜を貼り付けてください。</p>
+        <div id="pasteTarget" class="paste-target" contenteditable="true" role="textbox" aria-label="ここに貼り付け">ここに貼り付け</div>
+      </div>
+    </div>
     <div class="dialog" id="dlgShare" role="dialog" aria-modal="true" aria-labelledby="dlgShareTitle" hidden>
       <header class="dialog-head"><h3 id="dlgShareTitle">局面を共有</h3><button class="icon-btn" type="button" data-close aria-label="閉じる"><svg aria-hidden="true" class="ico"><use href="/icons/ui.svg#i-close"/></svg></button></header>
       <div class="dialog-body">
