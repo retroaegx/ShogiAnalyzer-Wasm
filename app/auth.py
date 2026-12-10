@@ -13,7 +13,7 @@ import requests
 
 AUTHORIZE = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
-SESSION_AGE = 8 * 60 * 60
+SESSION_AGE = 30 * 24 * 60 * 60
 FLOW_AGE = 600
 
 

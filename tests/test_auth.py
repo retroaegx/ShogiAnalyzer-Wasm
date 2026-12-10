@@ -1,3 +1,4 @@
+from http.cookies import SimpleCookie
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -64,6 +65,13 @@ class GoogleLoginTests(TestCase):
             self.assertEqual(self.client.cookies.get(FLOW), None)
             cookie = self.auth.unseal("session", self.client.cookies.get(SESSION))
             self.assertEqual(set(cookie), {"account", "exp", "sid"})
+            session_header = next(header for header in finish.headers.get_list("set-cookie") if header.startswith(SESSION + "="))
+            session_cookie = SimpleCookie(session_header)[SESSION]
+            self.assertEqual(int(session_cookie["max-age"]), 30 * 24 * 60 * 60)
+            with patch("app.auth.time.time", return_value=cookie["exp"] - 24 * 60 * 60):
+                self.assertEqual(self.client.get("/api/session").json()["expiresAt"], cookie["exp"] * 1000)
+            with patch("app.auth.time.time", return_value=cookie["exp"]):
+                self.assertEqual(self.client.get("/api/session").status_code, 401)
             return cookie["account"]
 
         first = complete("first-account", "old@example.com")

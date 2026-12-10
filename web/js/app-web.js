@@ -63,6 +63,12 @@ function sessionActive() {
   return false;
 }
 
+function watchSessionExpiry() {
+  if (!sessionActive()) return;
+  // Browser timers accept at most a signed 32-bit delay (about 25 days).
+  setTimeout(watchSessionExpiry, Math.min(session.expiresAt - Date.now(), 2 ** 31 - 1));
+}
+
 function leave() {
   session = null;
   clearTimeout(cacheTimer);
@@ -988,7 +994,7 @@ async function main() {
   board.layout();
   render();
   syncWorkspace();
-  setTimeout(sessionActive, Math.max(0, session.expiresAt - Date.now()));
+  watchSessionExpiry();
   window.addEventListener("pageshow", async event => {
     if (event.persisted) { $("app").hidden = true; location.reload(); }
   });
